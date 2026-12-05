@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/notification_service.dart';
 import '../state/nexo_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/empty_state_view.dart';
@@ -21,22 +22,14 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
     _tabController = TabController(length: 2, vsync: this);
   }
 
-  void _triggerNotificationPreview() {
+  Future<void> _triggerNotificationPreview() async {
     final pending = nexoStore.tasks.where((t) => !t.isDone).toList();
     final nextTime = pending.isNotEmpty ? (pending.first.notifyTime ?? '06:00 (padrão)') : '06:00 (padrão)';
     final title = pending.isNotEmpty ? pending.first.title : 'Sem tarefas pendentes';
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.primary,
-        content: Text('Notificação Nexo ($nextTime): $title'),
-        action: SnackBarAction(
-          label: 'OK',
-          textColor: Colors.white,
-          onPressed: () {},
-        ),
-      ),
+    await NotificationService.showNativeNotification(
+      title: 'Nexo • Lembrete ($nextTime)',
+      body: title,
     );
   }
 
