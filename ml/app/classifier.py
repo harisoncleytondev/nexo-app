@@ -46,7 +46,7 @@ class NexoClassifier:
         metric_model.fit(train_x, train_y)
         self.intent_accuracy = float(accuracy_score(test_y, metric_model.predict(test_x)))
         if self.intent_accuracy < 0.80:
-            raise RuntimeError("Acurácia de intent abaixo de 80%; treinamento interrompido.")
+            raise RuntimeError("Intent accuracy below 80%; training aborted.")
 
         self.intent_pipeline.fit(texts, intents)
         # Category is conditional on intent. A single global category model
