@@ -17,32 +17,32 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _currentIndex = 0;
   bool _sidebarExpanded = true;
   bool _sidebarHidden = false;
-  bool _refreshing = false;
 
-  Future<void> _handleRefresh() async {
-    if (_refreshing) return;
-    setState(() => _refreshing = true);
-    try {
-      await nexoStore.refreshSessionAndData();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 2),
-          content: Text('Dados sincronizados com sucesso.'),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Falha ao atualizar: $e')),
-      );
-    } finally {
-      if (mounted) setState(() => _refreshing = false);
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    nexoStore.startRealtimeSync();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    nexoStore.stopRealtimeSync();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      nexoStore.syncSilently();
+      nexoStore.startRealtimeSync();
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      nexoStore.stopRealtimeSync();
     }
   }
 
@@ -208,18 +208,6 @@ class _HomeShellState extends State<HomeShell> {
                                 ),
                               IconButton(
                                 visualDensity: VisualDensity.compact,
-                                tooltip: 'Atualizar dados',
-                                icon: _refreshing
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : const Icon(Icons.refresh_rounded, size: 19, color: AppColors.textSecondary),
-                                onPressed: _handleRefresh,
-                              ),
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
                                 tooltip: 'Ocultar menu',
                                 icon: const Icon(Icons.view_sidebar_outlined, size: 19, color: AppColors.textSecondary),
                                 onPressed: () => setState(() => _sidebarHidden = true),
@@ -239,26 +227,10 @@ class _HomeShellState extends State<HomeShell> {
                 ),
                 alignment: Alignment.topCenter,
                 padding: const EdgeInsets.only(top: 16),
-                child: Column(
-                  children: [
-                    IconButton(
-                      tooltip: 'Mostrar menu',
-                      icon: const Icon(Icons.menu_rounded, color: AppColors.primary),
-                      onPressed: () => setState(() => _sidebarHidden = false),
-                    ),
-                    const SizedBox(height: 8),
-                    IconButton(
-                      tooltip: 'Atualizar dados',
-                      icon: _refreshing
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.refresh_rounded, color: AppColors.textSecondary),
-                      onPressed: _handleRefresh,
-                    ),
-                  ],
+                child: IconButton(
+                  tooltip: 'Mostrar menu',
+                  icon: const Icon(Icons.menu_rounded, color: AppColors.primary),
+                  onPressed: () => setState(() => _sidebarHidden = false),
                 ),
               ),
             Expanded(
@@ -339,14 +311,6 @@ class _HomeShellState extends State<HomeShell> {
                 onTap: () {
                   Navigator.pop(ctx);
                   setState(() => _currentIndex = 6);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.refresh_rounded, color: AppColors.primary),
-                title: const Text('Atualizar dados'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _handleRefresh();
                 },
               ),
               ListTile(

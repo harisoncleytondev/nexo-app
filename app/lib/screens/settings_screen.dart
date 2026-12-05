@@ -511,22 +511,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         };
 
         return Scaffold(
-          appBar: AppBar(
-            title: const Text('Configurações'),
-            actions: [
-              IconButton(
-                tooltip: 'Sincronizar dados',
-                icon: const Icon(Icons.refresh_rounded),
-                onPressed: () async {
-                  await nexoStore.refreshSessionAndData();
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Preferências e dados sincronizados.')),
-                  );
-                },
-              ),
-            ],
-          ),
+          appBar: AppBar(title: const Text('Configurações')),
           body: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
