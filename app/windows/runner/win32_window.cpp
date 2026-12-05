@@ -179,6 +179,20 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_GETMINMAXINFO: {
+      HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+      double scale_factor = dpi / 96.0;
+      auto mmi = reinterpret_cast<MINMAXINFO*>(lparam);
+      LONG fixed_w = Scale(1280, scale_factor);
+      LONG fixed_h = Scale(800, scale_factor);
+      mmi->ptMinTrackSize.x = fixed_w;
+      mmi->ptMinTrackSize.y = fixed_h;
+      mmi->ptMaxTrackSize.x = fixed_w;
+      mmi->ptMaxTrackSize.y = fixed_h;
+      return 0;
+    }
+
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();

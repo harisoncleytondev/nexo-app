@@ -16,3 +16,6 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local specification document (never commit)
+especificacao_aplicativo_gestao_financeira.docx

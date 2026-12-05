@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'screens/welcome_screen.dart';
 import 'services/notification_service.dart';
+import 'state/nexo_store.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -14,11 +15,18 @@ class NexoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Nexo',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      home: const WelcomeScreen(),
+    return ListenableBuilder(
+      listenable: nexoStore,
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'Nexo',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: nexoStore.themeMode,
+          home: const WelcomeScreen(),
+        );
+      },
     );
   }
 }
