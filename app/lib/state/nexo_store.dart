@@ -186,6 +186,20 @@ class CreditInvoiceSummary {
   DateTime get dueDate => DateTime(year, month, card.dueDay.clamp(1, 28));
 }
 
+class CustomScheduleSlot {
+  final String date; // YYYY-MM-DD
+  final String time; // HH:MM
+
+  const CustomScheduleSlot({required this.date, required this.time});
+
+  Map<String, dynamic> toJson() => {'date': date, 'time': time};
+
+  factory CustomScheduleSlot.fromJson(Map<String, dynamic> json) => CustomScheduleSlot(
+        date: json['date'].toString(),
+        time: json['time'].toString(),
+      );
+}
+
 class AgendaEvent {
   final String id;
   String title;
@@ -193,6 +207,7 @@ class AgendaEvent {
   String? time;
   String description;
   String recurrence;
+  List<CustomScheduleSlot> customSchedule;
 
   AgendaEvent({
     required this.id,
@@ -201,6 +216,7 @@ class AgendaEvent {
     this.time,
     this.description = '',
     this.recurrence = 'Nenhuma',
+    this.customSchedule = const [],
   });
 }
 
@@ -212,6 +228,7 @@ class TodoTask {
   DateTime? dueDate;
   String? notifyTime;
   bool isDone;
+  List<CustomScheduleSlot> customSchedule;
 
   TodoTask({
     required this.id,
@@ -221,6 +238,7 @@ class TodoTask {
     this.dueDate,
     this.notifyTime,
     this.isDone = false,
+    this.customSchedule = const [],
   });
 }
 
@@ -416,6 +434,9 @@ class NexoStore extends ChangeNotifier {
               time: e['time'] as String?,
               description: (e['description'] as String?) ?? '',
               recurrence: (e['recurrence'] as String?) ?? 'Nenhuma',
+              customSchedule: ((e['custom_schedule'] as List?) ?? [])
+                  .map((s) => CustomScheduleSlot.fromJson(s as Map<String, dynamic>))
+                  .toList(),
             )));
 
       tasks
@@ -428,6 +449,9 @@ class NexoStore extends ChangeNotifier {
               dueDate: e['due_date'] != null ? DateTime.parse(e['due_date'] as String) : null,
               notifyTime: e['notify_time'] as String?,
               isDone: (e['is_done'] as bool?) ?? false,
+              customSchedule: ((e['custom_schedule'] as List?) ?? [])
+                  .map((s) => CustomScheduleSlot.fromJson(s as Map<String, dynamic>))
+                  .toList(),
             )));
     } finally {
       isLoading = false;
@@ -966,6 +990,7 @@ class NexoStore extends ChangeNotifier {
         'time': event.time,
         'description': event.description,
         'recurrence': event.recurrence,
+        'custom_schedule': event.customSchedule.map((s) => s.toJson()).toList(),
       });
       await loadAllFromBackend();
       return;
@@ -982,6 +1007,7 @@ class NexoStore extends ChangeNotifier {
         'time': updated.time,
         'description': updated.description,
         'recurrence': updated.recurrence,
+        'custom_schedule': updated.customSchedule.map((s) => s.toJson()).toList(),
       });
       await loadAllFromBackend();
       return;
@@ -1009,6 +1035,7 @@ class NexoStore extends ChangeNotifier {
         'priority': task.priority,
         'due_date': task.dueDate != null ? _isoDate(task.dueDate!) : null,
         'notify_time': task.notifyTime,
+        'custom_schedule': task.customSchedule.map((s) => s.toJson()).toList(),
       });
       await loadAllFromBackend();
       return;
@@ -1026,6 +1053,7 @@ class NexoStore extends ChangeNotifier {
         'due_date': updated.dueDate != null ? _isoDate(updated.dueDate!) : null,
         'notify_time': updated.notifyTime,
         'is_done': updated.isDone,
+        'custom_schedule': updated.customSchedule.map((s) => s.toJson()).toList(),
       });
       await loadAllFromBackend();
       return;

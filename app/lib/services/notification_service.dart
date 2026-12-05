@@ -82,33 +82,63 @@ class NotificationService {
 
     // 1. Agenda Events
     for (final ev in nexoStore.agendaEvents) {
-      final hhmm = ev.time ?? defaultMorning;
-      final dt = parseDateAndTime(ev.date, hhmm);
-      if (dt == null) continue;
-      final key = 'agenda_${ev.id}_${dt.year}-${dt.month}-${dt.day}_$hhmm';
-      if (!_dispatchedKeys.contains(key) && dt.isAfter(now.subtract(const Duration(minutes: 1)))) {
-        results.add((key: key, when: dt, title: 'Nexo Agenda ($hhmm)', body: ev.title));
+      if (ev.customSchedule.isNotEmpty) {
+        for (final slot in ev.customSchedule) {
+          final parsedDate = DateTime.tryParse(slot.date);
+          if (parsedDate == null) continue;
+          final dt = parseDateAndTime(parsedDate, slot.time);
+          if (dt == null) continue;
+          final key = 'agenda_${ev.id}_${slot.date}_${slot.time}';
+          if (!_dispatchedKeys.contains(key) && dt.isAfter(now.subtract(const Duration(minutes: 1)))) {
+            results.add((key: key, when: dt, title: 'Nexo Agenda (${slot.time})', body: ev.title));
+          }
+        }
+      } else {
+        final hhmm = ev.time ?? defaultMorning;
+        final dt = parseDateAndTime(ev.date, hhmm);
+        if (dt == null) continue;
+        final key = 'agenda_${ev.id}_${dt.year}-${dt.month}-${dt.day}_$hhmm';
+        if (!_dispatchedKeys.contains(key) && dt.isAfter(now.subtract(const Duration(minutes: 1)))) {
+          results.add((key: key, when: dt, title: 'Nexo Agenda ($hhmm)', body: ev.title));
+        }
       }
     }
 
-    // 2. Pending Tasks (custom time or 06:00 daily rule)
+    // 2. Pending Tasks (custom schedule, custom time, or 06:00 daily rule)
     for (final task in nexoStore.tasks.where((t) => !t.isDone)) {
-      final hhmm = task.notifyTime ?? defaultMorning;
-      final baseDate = task.dueDate ?? now;
-      var dt = parseDateAndTime(baseDate, hhmm);
-      if (dt == null) continue;
-      // If no specific due date and today's time already passed, schedule for tomorrow
-      if (task.dueDate == null && dt.isBefore(now.subtract(const Duration(minutes: 1)))) {
-        dt = dt.add(const Duration(days: 1));
-      }
-      final key = 'task_${task.id}_${dt.year}-${dt.month}-${dt.day}_$hhmm';
-      if (!_dispatchedKeys.contains(key) && dt.isAfter(now.subtract(const Duration(minutes: 1)))) {
-        results.add((
-          key: key,
-          when: dt,
-          title: 'Nexo Tarefa ($hhmm)',
-          body: '${task.title} • Prioridade ${task.priority}',
-        ));
+      if (task.customSchedule.isNotEmpty) {
+        for (final slot in task.customSchedule) {
+          final parsedDate = DateTime.tryParse(slot.date);
+          if (parsedDate == null) continue;
+          final dt = parseDateAndTime(parsedDate, slot.time);
+          if (dt == null) continue;
+          final key = 'task_${task.id}_${slot.date}_${slot.time}';
+          if (!_dispatchedKeys.contains(key) && dt.isAfter(now.subtract(const Duration(minutes: 1)))) {
+            results.add((
+              key: key,
+              when: dt,
+              title: 'Nexo Tarefa (${slot.time})',
+              body: '${task.title} • Prioridade ${task.priority}',
+            ));
+          }
+        }
+      } else {
+        final hhmm = task.notifyTime ?? defaultMorning;
+        final baseDate = task.dueDate ?? now;
+        var dt = parseDateAndTime(baseDate, hhmm);
+        if (dt == null) continue;
+        if (task.dueDate == null && dt.isBefore(now.subtract(const Duration(minutes: 1)))) {
+          dt = dt.add(const Duration(days: 1));
+        }
+        final key = 'task_${task.id}_${dt.year}-${dt.month}-${dt.day}_$hhmm';
+        if (!_dispatchedKeys.contains(key) && dt.isAfter(now.subtract(const Duration(minutes: 1)))) {
+          results.add((
+            key: key,
+            when: dt,
+            title: 'Nexo Tarefa ($hhmm)',
+            body: '${task.title} • Prioridade ${task.priority}',
+          ));
+        }
       }
     }
 

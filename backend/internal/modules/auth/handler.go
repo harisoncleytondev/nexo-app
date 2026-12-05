@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -565,7 +566,7 @@ func (h *Handler) Bootstrap(c *gin.Context) {
 
 	go func() {
 		defer wg.Done()
-		rows, err := h.pool.Query(ctx, `SELECT id, title, event_date, event_time, description, recurrence FROM agenda_events WHERE user_id = $1 ORDER BY event_date ASC`, userID)
+		rows, err := h.pool.Query(ctx, `SELECT id, title, event_date, event_time, description, recurrence, custom_schedule FROM agenda_events WHERE user_id = $1 ORDER BY event_date ASC`, userID)
 		if err != nil {
 			setErr(err)
 			return
@@ -575,15 +576,21 @@ func (h *Handler) Bootstrap(c *gin.Context) {
 			var id, title, desc, rec string
 			var evDate time.Time
 			var evTime *string
-			if rows.Scan(&id, &title, &evDate, &evTime, &desc, &rec) == nil {
-				eventsList = append(eventsList, gin.H{"id": id, "title": title, "date": evDate.Format("2006-01-02"), "time": evTime, "description": desc, "recurrence": rec})
+			var rawSched []byte
+			if rows.Scan(&id, &title, &evDate, &evTime, &desc, &rec, &rawSched) == nil {
+				var slots []map[string]string
+				_ = json.Unmarshal(rawSched, &slots)
+				if slots == nil {
+					slots = []map[string]string{}
+				}
+				eventsList = append(eventsList, gin.H{"id": id, "title": title, "date": evDate.Format("2006-01-02"), "time": evTime, "description": desc, "recurrence": rec, "custom_schedule": slots})
 			}
 		}
 	}()
 
 	go func() {
 		defer wg.Done()
-		rows, err := h.pool.Query(ctx, `SELECT id, title, description, priority, due_date, notify_time, is_done FROM todo_tasks WHERE user_id = $1`, userID)
+		rows, err := h.pool.Query(ctx, `SELECT id, title, description, priority, due_date, notify_time, is_done, custom_schedule FROM todo_tasks WHERE user_id = $1`, userID)
 		if err != nil {
 			setErr(err)
 			return
@@ -594,13 +601,19 @@ func (h *Handler) Bootstrap(c *gin.Context) {
 			var due *time.Time
 			var nTime *string
 			var done bool
-			if rows.Scan(&id, &title, &desc, &pri, &due, &nTime, &done) == nil {
+			var rawSched []byte
+			if rows.Scan(&id, &title, &desc, &pri, &due, &nTime, &done, &rawSched) == nil {
 				var dueStr *string
 				if due != nil {
 					s := due.Format("2006-01-02")
 					dueStr = &s
 				}
-				tasksList = append(tasksList, gin.H{"id": id, "title": title, "description": desc, "priority": pri, "due_date": dueStr, "notify_time": nTime, "is_done": done})
+				var slots []map[string]string
+				_ = json.Unmarshal(rawSched, &slots)
+				if slots == nil {
+					slots = []map[string]string{}
+				}
+				tasksList = append(tasksList, gin.H{"id": id, "title": title, "description": desc, "priority": pri, "due_date": dueStr, "notify_time": nTime, "is_done": done, "custom_schedule": slots})
 			}
 		}
 	}()

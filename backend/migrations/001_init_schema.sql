@@ -99,7 +99,8 @@ CREATE TABLE IF NOT EXISTS agenda_events (
     event_date DATE NOT NULL,
     event_time TEXT,
     description TEXT NOT NULL DEFAULT '',
-    recurrence TEXT NOT NULL DEFAULT 'Nenhuma'
+    recurrence TEXT NOT NULL DEFAULT 'Nenhuma',
+    custom_schedule JSONB NOT NULL DEFAULT '[]'::jsonb
 );
 CREATE INDEX IF NOT EXISTS idx_agenda_user_date ON agenda_events(user_id, event_date);
 
@@ -111,8 +112,12 @@ CREATE TABLE IF NOT EXISTS todo_tasks (
     priority TEXT NOT NULL DEFAULT 'Média',
     due_date DATE,
     notify_time TEXT,
-    is_done BOOLEAN NOT NULL DEFAULT FALSE
+    is_done BOOLEAN NOT NULL DEFAULT FALSE,
+    custom_schedule JSONB NOT NULL DEFAULT '[]'::jsonb
 );
+
+ALTER TABLE agenda_events ADD COLUMN IF NOT EXISTS custom_schedule JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE todo_tasks ADD COLUMN IF NOT EXISTS custom_schedule JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE TABLE IF NOT EXISTS assistant_feedback (
     id TEXT PRIMARY KEY,
