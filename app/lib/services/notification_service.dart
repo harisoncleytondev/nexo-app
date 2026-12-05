@@ -1,7 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:local_notifier/local_notifier.dart';
 import '../state/nexo_store.dart';
 
 class NotificationService {
@@ -11,16 +11,6 @@ class NotificationService {
 
   static Future<void> init() async {
     if (_initialized || kIsWeb) return;
-    if (Platform.isWindows) {
-      try {
-        await localNotifier.setup(
-          appName: 'Nexo',
-          shortcutPolicy: ShortcutPolicy.requireCreate,
-        );
-      } catch (_) {
-        // Fallback silently if shortcut creation is restricted
-      }
-    }
     _initialized = true;
     _startScheduler();
   }
@@ -39,7 +29,6 @@ class NotificationService {
     final dayKey = '${now.year}-${now.month}-${now.day}';
     final defaultMorning = nexoStore.notificationPrefs.defaultMorningTime;
 
-    // 1. Check Agenda Events for today
     for (final ev in nexoStore.agendaEvents) {
       final isSameDay = ev.date.year == now.year && ev.date.month == now.month && ev.date.day == now.day;
       if (!isSameDay) continue;
@@ -54,7 +43,6 @@ class NotificationService {
       }
     }
 
-    // 2. Check Pending To-Do Tasks (custom time or 06:00 default daily rule)
     for (final task in nexoStore.tasks.where((t) => !t.isDone)) {
       if (task.dueDate != null) {
         final dueDay = DateTime(task.dueDate!.year, task.dueDate!.month, task.dueDate!.day);
@@ -72,7 +60,6 @@ class NotificationService {
       }
     }
 
-    // 3. Check Bill Obligations (days before due, on due date, or overdue at default morning time)
     if (hhmm == defaultMorning) {
       for (final bill in nexoStore.billObligations.where((b) => b.status != BillStatus.paid && b.status != BillStatus.canceled)) {
         final today = DateTime(now.year, now.month, now.day);
@@ -100,19 +87,38 @@ class NotificationService {
     }
   }
 
+  static String _escapeXml(String input) {
+    return const HtmlEscape(HtmlEscapeMode.element).convert(input);
+  }
+
+  /// Dispatches a real native Windows Toast Notification with default OS notification sound
+  /// via WinRT ToastNotificationManager (zero C++ plugins or Developer Mode symlinks required).
   static Future<void> showNativeNotification({
     required String title,
     required String body,
   }) async {
     if (kIsWeb) return;
     if (Platform.isWindows) {
-      if (!_initialized) await init();
-      final notification = LocalNotification(
-        title: title,
-        body: body,
-        silent: false,
+      final safeTitle = _escapeXml(title).replaceAll("'", "''");
+      final safeBody = _escapeXml(body).replaceAll("'", "''");
+      final psScript = '''
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > \$null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > \$null
+\$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+\$xml.LoadXml('<toast><visual><binding template="ToastGeneric"><text>$safeTitle</text><text>$safeBody</text></binding></visual><audio src="ms-winsoundevent:Notification.Default"/></toast>')
+\$toast = [Windows.UI.Notifications.ToastNotification]::new(\$xml)
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show(\$toast)
+''';
+      final utf16LeBytes = <int>[];
+      for (final unit in psScript.codeUnits) {
+        utf16LeBytes.add(unit & 0xFF);
+        utf16LeBytes.add((unit >> 8) & 0xFF);
+      }
+      final encoded = base64Encode(utf16LeBytes);
+      await Process.run(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
       );
-      await notification.show();
     }
   }
 }
