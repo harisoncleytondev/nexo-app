@@ -16,12 +16,17 @@ import (
 )
 
 type Handler struct {
-	pool      *pgxpool.Pool
-	jwtSecret string
+	pool               *pgxpool.Pool
+	jwtSecret          string
+	maxRegisteredUsers int
 }
 
-func NewHandler(pool *pgxpool.Pool, jwtSecret string) *Handler {
-	return &Handler{pool: pool, jwtSecret: jwtSecret}
+func NewHandler(pool *pgxpool.Pool, jwtSecret string, maxRegisteredUsers int) *Handler {
+	return &Handler{
+		pool:               pool,
+		jwtSecret:          jwtSecret,
+		maxRegisteredUsers: maxRegisteredUsers,
+	}
 }
 
 func seedDefaultCategories(ctx context.Context, pool *pgxpool.Pool, userID string) {
@@ -64,6 +69,20 @@ func (h *Handler) Register(c *gin.Context) {
 	}
 
 	email := strings.ToLower(strings.TrimSpace(req.Email))
+	ctx := c.Request.Context()
+
+	var currentUsers int
+	if err := h.pool.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE is_guest = FALSE`).Scan(&currentUsers); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to check user limit."})
+		return
+	}
+	if currentUsers >= h.maxRegisteredUsers {
+		c.JSON(http.StatusForbidden, gin.H{
+			"error": fmt.Sprintf("Registration limit reached: maximum of %d accounts allowed.", h.maxRegisteredUsers),
+		})
+		return
+	}
+
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to process password."})
@@ -71,7 +90,6 @@ func (h *Handler) Register(c *gin.Context) {
 	}
 
 	userID := fmt.Sprintf("usr_%d", time.Now().UnixNano())
-	ctx := c.Request.Context()
 
 	_, err = h.pool.Exec(ctx, `
 		INSERT INTO users (id, name, email, password_hash, is_guest)

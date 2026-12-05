@@ -1,11 +1,15 @@
 package config
 
-import "os"
+import (
+	"os"
+	"strconv"
+)
 
 type Config struct {
-	Port        string
-	DatabaseURL string
-	JWTSecret   string
+	Port               string
+	DatabaseURL        string
+	JWTSecret          string
+	MaxRegisteredUsers int
 }
 
 func Load() Config {
@@ -24,9 +28,17 @@ func Load() Config {
 		secret = "nexo-local-dev-secret-change-in-production"
 	}
 
+	maxUsers := 2
+	if raw := os.Getenv("MAX_REGISTERED_USERS"); raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil && v > 0 {
+			maxUsers = v
+		}
+	}
+
 	return Config{
-		Port:        port,
-		DatabaseURL: dbURL,
-		JWTSecret:   secret,
+		Port:               port,
+		DatabaseURL:        dbURL,
+		JWTSecret:          secret,
+		MaxRegisteredUsers: maxUsers,
 	}
 }

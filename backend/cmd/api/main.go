@@ -52,7 +52,7 @@ func main() {
 		log.Fatalf("NLP engine initialization failed: %v", err)
 	}
 
-	authHandler := auth.NewHandler(pool, cfg.JWTSecret)
+	authHandler := auth.NewHandler(pool, cfg.JWTSecret, cfg.MaxRegisteredUsers)
 	txHandler := transactions.NewHandler(pool)
 	billsHandler := bills.NewHandler(pool)
 	cardsHandler := cards.NewHandler(pool)

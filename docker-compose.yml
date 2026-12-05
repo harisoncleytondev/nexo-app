@@ -30,6 +30,7 @@ services:
       PORT: 8080
       DATABASE_URL: postgres://nexo:nexo_dev_password@postgres:5432/nexo_db?sslmode=disable
       JWT_SECRET: nexo-local-dev-secret
+      MAX_REGISTERED_USERS: 2
     ports:
       - "8080:8080"
     healthcheck:
