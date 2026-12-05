@@ -313,19 +313,9 @@ class NexoStore extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final results = await Future.wait([
-        apiClient.get('/me'),
-        apiClient.get('/categories'),
-        apiClient.get('/transactions'),
-        apiClient.get('/bills'),
-        apiClient.get('/cards'),
-        apiClient.get('/agenda/events'),
-        apiClient.get('/tasks'),
-      ]);
-
-      final meData = results[0] as Map<String, dynamic>;
-      final u = meData['user'] as Map<String, dynamic>;
-      final np = meData['notification_preferences'] as Map<String, dynamic>;
+      final data = await apiClient.get('/bootstrap') as Map<String, dynamic>;
+      final u = data['user'] as Map<String, dynamic>;
+      final np = data['notification_preferences'] as Map<String, dynamic>;
 
       user = UserProfile(
         name: u['name'] as String,
@@ -346,7 +336,7 @@ class NexoStore extends ChangeNotifier {
 
       categories
         ..clear()
-        ..addAll((results[1] as List).map((e) => CategoryItem(
+        ..addAll((data['categories'] as List).map((e) => CategoryItem(
               id: e['id'] as String,
               name: e['name'] as String,
               isIncome: e['is_income'] as bool,
@@ -355,7 +345,7 @@ class NexoStore extends ChangeNotifier {
 
       transactions
         ..clear()
-        ..addAll((results[2] as List).map((e) => TransactionItem(
+        ..addAll((data['transactions'] as List).map((e) => TransactionItem(
               id: e['id'] as String,
               title: e['title'] as String,
               category: e['category'] as String,
@@ -374,7 +364,7 @@ class NexoStore extends ChangeNotifier {
 
       billObligations
         ..clear()
-        ..addAll((results[3] as List).map((e) => BillObligation(
+        ..addAll((data['bills'] as List).map((e) => BillObligation(
               id: e['id'] as String,
               title: e['title'] as String,
               amountCents: (e['amount_cents'] as num).toInt(),
@@ -392,7 +382,7 @@ class NexoStore extends ChangeNotifier {
               linkedTransactionId: e['linked_transaction_id'] as String?,
             )));
 
-      final cardsData = results[4] as Map<String, dynamic>;
+      final cardsData = data['cards'] as Map<String, dynamic>;
       creditCards
         ..clear()
         ..addAll((cardsData['cards'] as List).map((e) => CreditCardItem(
@@ -425,7 +415,7 @@ class NexoStore extends ChangeNotifier {
 
       agendaEvents
         ..clear()
-        ..addAll((results[5] as List).map((e) => AgendaEvent(
+        ..addAll((data['events'] as List).map((e) => AgendaEvent(
               id: e['id'] as String,
               title: e['title'] as String,
               date: DateTime.parse(e['date'] as String),
@@ -436,7 +426,7 @@ class NexoStore extends ChangeNotifier {
 
       tasks
         ..clear()
-        ..addAll((results[6] as List).map((e) => TodoTask(
+        ..addAll((data['tasks'] as List).map((e) => TodoTask(
               id: e['id'] as String,
               title: e['title'] as String,
               description: (e['description'] as String?) ?? '',
@@ -647,7 +637,7 @@ class NexoStore extends ChangeNotifier {
   // Transactions
   Future<void> addTransaction(TransactionItem item) async {
     if (!offlineMode) {
-      await apiClient.post('/transactions', {
+      final res = await apiClient.post('/transactions', {
         'title': item.title,
         'category': item.category,
         'amount_cents': item.amountCents,
@@ -655,8 +645,21 @@ class NexoStore extends ChangeNotifier {
         'payment_method': item.paymentMethod,
         'date': _isoDate(item.date),
         'notes': item.notes,
-      });
-      await loadAllFromBackend();
+      }) as Map<String, dynamic>;
+      transactions.insert(
+        0,
+        TransactionItem(
+          id: res['id'] as String,
+          title: res['title'] as String,
+          category: res['category'] as String,
+          amountCents: (res['amount_cents'] as num).toInt(),
+          type: item.type,
+          paymentMethod: res['payment_method'] as String,
+          date: DateTime.parse(res['date'] as String),
+          notes: (res['notes'] as String?) ?? '',
+        ),
+      );
+      notifyListeners();
       return;
     }
     transactions.insert(0, item);

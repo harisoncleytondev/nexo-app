@@ -75,6 +75,7 @@ func main() {
 		protected := api.Group("")
 		protected.Use(middleware.AuthRequired(cfg.JWTSecret))
 		{
+			protected.GET("/bootstrap", authHandler.Bootstrap)
 			protected.GET("/me", authHandler.Me)
 			protected.PUT("/me", authHandler.UpdateProfile)
 			protected.PUT("/me/balance", authHandler.UpdateInitialBalance)

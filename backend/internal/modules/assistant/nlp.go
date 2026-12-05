@@ -74,51 +74,131 @@ func stripAccents(s string) string {
 	return res
 }
 
-var wordTokenRe = regexp.MustCompile(`\b\w\w+\b`)
-var taskOverrideRe = regexp.MustCompile(`\b(lembrar|lembra|não esquecer|nao esquecer|preciso fazer|tenho que fazer|devo fazer)\b`)
+type compiledHint struct {
+	category string
+	patterns []*regexp.Regexp
+}
 
-func computeTfidf(tokens []string, spec tfidfSpec) []float64 {
-	vec := make([]float64, len(spec.IDF))
-	if len(tokens) == 0 {
-		return vec
+type compiledPayment struct {
+	re  *regexp.Regexp
+	out string
+}
+
+var (
+	wordTokenRe    = regexp.MustCompile(`\b\w\w+\b`)
+	taskOverrideRe = regexp.MustCompile(`\b(lembrar|lembra|não esquecer|nao esquecer|preciso fazer|tenho que fazer|devo fazer)\b`)
+
+	milRe          = regexp.MustCompile(`(?i)\b(\d+(?:[.,]\d+)?)\s*mil\b`)
+	currencyRe     = regexp.MustCompile(`(?i)r\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})|\d+(?:[.,]\d{1,2})?)`)
+	commaDecRe     = regexp.MustCompile(`(\d{1,3}(?:\.\d{3})*,\d{1,2})`)
+	unitCurrencyRe = regexp.MustCompile(`(?i)(\d+(?:[.,]\d{1,2})?)\s*(?:reais|real|conto|contos|pila)`)
+	genericNumRe   = regexp.MustCompile(`\b(\d+(?:[.,]\d{1,2})?)\b`)
+	fullDateRe     = regexp.MustCompile(`\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b`)
+	dayNumRe       = regexp.MustCompile(`\bdia\s+(\d{1,2})\b`)
+	timeRe         = regexp.MustCompile(`\b(\d{1,2})\s*(?:h(?:oras?)?|horas?|:)\s*(\d{2})?\b|(?:às|as)\s+(\d{1,2})\b`)
+
+	cleanActionRe  = regexp.MustCompile(`(?i)^(?:eu\s+)?(?:gastei|paguei|comprei|recebi|ganhei|caiu|transferi|agendar|marcar)\b`)
+	cleanAmountRe  = regexp.MustCompile(`(?i)\b(?:r\$\s*)?\d{1,3}(?:[. ]\d{3})*(?:[,.]\d+)?\s*(?:mil|reais|real|conto|contos|pila)\b`)
+	cleanPaymentRe = regexp.MustCompile(`(?i)\b(?:no|na|em|pelo|pela)\s+(?:pix|d[ée]bito|cr[ée]dito|cart[ãa]o|dinheiro)\b`)
+	cleanDateRe    = regexp.MustCompile(`(?i)\b(?:hj|hoje|ontem|amanh[ãa]|dia\s+\d{1,2}|\d{1,2}/\d{1,2})\b`)
+	cleanTimeRe    = regexp.MustCompile(`(?i)\b(?:às|as)\s+\d{1,2}(?::\d{1,2})?\s*(?:h|horas?|m|minutos?)?\b`)
+	cleanSpaceRe   = regexp.MustCompile(`\s+`)
+
+	compiledHints    []compiledHint
+	compiledPayments []compiledPayment
+)
+
+func init() {
+	rawHints := []struct {
+		category string
+		words    []string
+	}{
+		{"Tecnologia", []string{"pc", "computador", "notebook", "celular", "fone", "teclado", "mouse", "monitor", "impressora", "tablet", "ssd", "webcam", "roteador", "smartwatch"}},
+		{"Vestuário", []string{"camiseta", "calça", "calca", "tênis", "tenis", "vestido", "jaqueta", "meia", "bermuda", "blusa", "sapato", "sandália", "sandalia", "moletom", "pijama", "bolsa"}},
+		{"Pets", []string{"ração", "racao", "veterinário", "veterinario", "pet", "cachorro", "gato", "coleira", "tosa", "antipulgas"}},
+		{"Beleza", []string{"cabelo", "manicure", "shampoo", "perfume", "maquiagem", "barbearia", "sobrancelha", "depilação", "depilacao", "salão", "salao"}},
+		{"Impostos e Taxas", []string{"iptu", "ipva", "multa", "tarifa", "cartório", "cartorio", "licenciamento", "imposto", "iof", "darf"}},
+		{"Alimentação", []string{"coca", "refrigerante", "lanche", "almoço", "almoco", "janta", "comida", "mercado", "padaria", "pizza", "café", "cafe", "ifood"}},
+		{"Transporte", []string{"uber", "ônibus", "onibus", "gasolina", "combustível", "combustivel", "estacionamento", "metrô", "metro", "passagem"}},
+		{"Moradia", []string{"aluguel", "luz", "energia", "água", "agua", "condomínio", "condominio", "gás", "gas", "internet"}},
+		{"Saúde", []string{"remédio", "remedio", "farmácia", "farmacia", "médico", "medico", "dentista", "consulta", "exame"}},
+		{"Lazer", []string{"cinema", "show", "bar", "jogo", "viagem", "passeio", "sorvete"}},
+		{"Educação", []string{"curso", "faculdade", "aula", "apostila", "escola", "livro"}},
+		{"Assinaturas", []string{"netflix", "spotify", "icloud", "streaming", "assinatura"}},
+	}
+	compiledHints = make([]compiledHint, len(rawHints))
+	for i, h := range rawHints {
+		pats := make([]*regexp.Regexp, len(h.words))
+		for j, w := range h.words {
+			pats[j] = regexp.MustCompile(`\b` + regexp.QuoteMeta(w) + `\b`)
+		}
+		compiledHints[i] = compiledHint{category: h.category, patterns: pats}
 	}
 
-	counts := make(map[int]float64)
+	rawPayments := []struct {
+		kw  string
+		out string
+	}{
+		{"pix", "Pix"},
+		{"débito", "Débito"},
+		{"debito", "Débito"},
+		{"crédito", "Cartão de Crédito"},
+		{"credito", "Cartão de Crédito"},
+		{"dinheiro", "Dinheiro"},
+		{"espécie", "Dinheiro"},
+		{"boleto", "Boleto"},
+	}
+	compiledPayments = make([]compiledPayment, len(rawPayments))
+	for i, p := range rawPayments {
+		compiledPayments[i] = compiledPayment{
+			re:  regexp.MustCompile(`\b` + regexp.QuoteMeta(p.kw) + `\b`),
+			out: p.out,
+		}
+	}
+}
+
+func computeSparseWordTfidf(tokens []string, spec tfidfSpec) map[int]float64 {
+	if len(tokens) == 0 {
+		return nil
+	}
+	counts := make(map[int]float64, len(tokens)*2)
 	for n := spec.NgramMin; n <= spec.NgramMax; n++ {
 		if len(tokens) < n {
 			continue
 		}
 		for i := 0; i <= len(tokens)-n; i++ {
-			gram := strings.Join(tokens[i:i+n], " ")
+			gram := tokens[i]
+			if n == 2 {
+				gram = tokens[i] + " " + tokens[i+1]
+			} else if n > 2 {
+				gram = strings.Join(tokens[i:i+n], " ")
+			}
 			if idx, ok := spec.Vocab[gram]; ok {
 				counts[idx]++
 			}
 		}
 	}
-
 	var normSq float64
 	for idx, tf := range counts {
 		val := tf * spec.IDF[idx]
-		vec[idx] = val
+		counts[idx] = val
 		normSq += val * val
 	}
 	if normSq > 0 {
 		invNorm := 1.0 / math.Sqrt(normSq)
-		for idx := range counts {
-			vec[idx] *= invNorm
+		for idx, v := range counts {
+			counts[idx] = v * invNorm
 		}
 	}
-	return vec
+	return counts
 }
 
-func computeCharWbTfidf(text string, spec tfidfSpec) []float64 {
-	vec := make([]float64, len(spec.IDF))
+func computeSparseCharWbTfidf(text string, spec tfidfSpec) map[int]float64 {
 	words := strings.Fields(strings.ToLower(text))
 	if len(words) == 0 {
-		return vec
+		return nil
 	}
-
-	counts := make(map[int]float64)
+	counts := make(map[int]float64, len(text))
 	for _, w := range words {
 		padded := " " + w + " "
 		runesWord := []rune(padded)
@@ -134,45 +214,40 @@ func computeCharWbTfidf(text string, spec tfidfSpec) []float64 {
 			}
 		}
 	}
-
 	var normSq float64
 	for idx, tf := range counts {
 		val := tf * spec.IDF[idx]
-		vec[idx] = val
+		counts[idx] = val
 		normSq += val * val
 	}
 	if normSq > 0 {
 		invNorm := 1.0 / math.Sqrt(normSq)
-		for idx := range counts {
-			vec[idx] *= invNorm
+		for idx, v := range counts {
+			counts[idx] = v * invNorm
 		}
 	}
-	return vec
+	return counts
 }
 
 func predictProba(model linearModelSpec, text string) (string, float64) {
 	cleanWordText := stripAccents(strings.ToLower(text))
 	tokens := wordTokenRe.FindAllString(cleanWordText, -1)
 
-	wordVec := computeTfidf(tokens, model.Word)
-	charVec := computeCharWbTfidf(text, model.Char)
+	wordVec := computeSparseWordTfidf(tokens, model.Word)
+	charVec := computeSparseCharWbTfidf(text, model.Char)
 
-	wordLen := len(wordVec)
+	wordLen := len(model.Word.IDF)
 	logits := make([]float64, len(model.Classes))
 	maxLogit := math.Inf(-1)
 
 	for c := range model.Classes {
 		score := model.Intercept[c]
 		coefRow := model.Coef[c]
-		for i, v := range wordVec {
-			if v != 0 {
-				score += v * coefRow[i]
-			}
+		for idx, v := range wordVec {
+			score += v * coefRow[idx]
 		}
-		for j, v := range charVec {
-			if v != 0 {
-				score += v * coefRow[wordLen+j]
-			}
+		for idx, v := range charVec {
+			score += v * coefRow[wordLen+idx]
 		}
 		logits[c] = score
 		if score > maxLogit {
@@ -205,27 +280,8 @@ func categoryHint(text, intent string) string {
 		return ""
 	}
 	lower := strings.ToLower(text)
-	hints := []struct {
-		category string
-		words    []string
-	}{
-		{"Tecnologia", []string{"pc", "computador", "notebook", "celular", "fone", "teclado", "mouse", "monitor", "impressora", "tablet", "ssd", "webcam", "roteador", "smartwatch"}},
-		{"Vestuário", []string{"camiseta", "calça", "calca", "tênis", "tenis", "vestido", "jaqueta", "meia", "bermuda", "blusa", "sapato", "sandália", "sandalia", "moletom", "pijama", "bolsa"}},
-		{"Pets", []string{"ração", "racao", "veterinário", "veterinario", "pet", "cachorro", "gato", "coleira", "tosa", "antipulgas"}},
-		{"Beleza", []string{"cabelo", "manicure", "shampoo", "perfume", "maquiagem", "barbearia", "sobrancelha", "depilação", "depilacao", "salão", "salao"}},
-		{"Impostos e Taxas", []string{"iptu", "ipva", "multa", "tarifa", "cartório", "cartorio", "licenciamento", "imposto", "iof", "darf"}},
-		{"Alimentação", []string{"coca", "refrigerante", "lanche", "almoço", "almoco", "janta", "comida", "mercado", "padaria", "pizza", "café", "cafe", "ifood"}},
-		{"Transporte", []string{"uber", "ônibus", "onibus", "gasolina", "combustível", "combustivel", "estacionamento", "metrô", "metro", "passagem"}},
-		{"Moradia", []string{"aluguel", "luz", "energia", "água", "agua", "condomínio", "condominio", "gás", "gas", "internet"}},
-		{"Saúde", []string{"remédio", "remedio", "farmácia", "farmacia", "médico", "medico", "dentista", "consulta", "exame"}},
-		{"Lazer", []string{"cinema", "show", "bar", "jogo", "viagem", "passeio", "sorvete"}},
-		{"Educação", []string{"curso", "faculdade", "aula", "apostila", "escola", "livro"}},
-		{"Assinaturas", []string{"netflix", "spotify", "icloud", "streaming", "assinatura"}},
-	}
-
-	for _, h := range hints {
-		for _, w := range h.words {
-			re := regexp.MustCompile(`\b` + regexp.QuoteMeta(w) + `\b`)
+	for _, h := range compiledHints {
+		for _, re := range h.patterns {
 			if re.MatchString(lower) {
 				return h.category
 			}
@@ -233,17 +289,6 @@ func categoryHint(text, intent string) string {
 	}
 	return ""
 }
-
-var (
-	milRe          = regexp.MustCompile(`(?i)\b(\d+(?:[.,]\d+)?)\s*mil\b`)
-	currencyRe     = regexp.MustCompile(`(?i)r\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})|\d+(?:[.,]\d{1,2})?)`)
-	commaDecRe     = regexp.MustCompile(`(\d{1,3}(?:\.\d{3})*,\d{1,2})`)
-	unitCurrencyRe = regexp.MustCompile(`(?i)(\d+(?:[.,]\d{1,2})?)\s*(?:reais|real|conto|contos|pila)`)
-	genericNumRe   = regexp.MustCompile(`\b(\d+(?:[.,]\d{1,2})?)\b`)
-	fullDateRe     = regexp.MustCompile(`\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b`)
-	dayNumRe       = regexp.MustCompile(`\bdia\s+(\d{1,2})\b`)
-	timeRe         = regexp.MustCompile(`\b(\d{1,2})\s*(?:h(?:oras?)?|horas?|:)\s*(\d{2})?\b|(?:às|as)\s+(\d{1,2})\b`)
-)
 
 func extractAmount(text string) *float64 {
 	if m := milRe.FindStringSubmatch(text); len(m) > 1 {
@@ -284,22 +329,8 @@ func extractAmount(text string) *float64 {
 
 func extractPaymentMethod(text string) *string {
 	lower := strings.ToLower(text)
-	kws := []struct {
-		kw  string
-		out string
-	}{
-		{"pix", "Pix"},
-		{"débito", "Débito"},
-		{"debito", "Débito"},
-		{"crédito", "Cartão de Crédito"},
-		{"credito", "Cartão de Crédito"},
-		{"dinheiro", "Dinheiro"},
-		{"espécie", "Dinheiro"},
-		{"boleto", "Boleto"},
-	}
-	for _, item := range kws {
-		re := regexp.MustCompile(`\b` + regexp.QuoteMeta(item.kw) + `\b`)
-		if re.MatchString(lower) {
+	for _, item := range compiledPayments {
+		if item.re.MatchString(lower) {
 			val := item.out
 			return &val
 		}
@@ -367,15 +398,14 @@ func extractDateAndTime(text string, ref time.Time) (string, *string) {
 
 func cleanDescription(text string) string {
 	v := strings.TrimSpace(text)
-	actionRe := regexp.MustCompile(`(?i)^(?:eu\s+)?(?:gastei|paguei|comprei|recebi|ganhei|caiu|transferi|agendar|marcar)\b`)
-	if loc := actionRe.FindStringIndex(v); loc != nil {
+	if loc := cleanActionRe.FindStringIndex(v); loc != nil {
 		v = strings.TrimLeft(v[loc[1]:], " ,:;-\")")
 	}
-	v = regexp.MustCompile(`(?i)\b(?:r\$\s*)?\d{1,3}(?:[. ]\d{3})*(?:[,.]\d+)?\s*(?:mil|reais|real|conto|contos|pila)\b`).ReplaceAllString(v, "")
-	v = regexp.MustCompile(`(?i)\b(?:no|na|em|pelo|pela)\s+(?:pix|d[ée]bito|cr[ée]dito|cart[ãa]o|dinheiro)\b`).ReplaceAllString(v, "")
-	v = regexp.MustCompile(`(?i)\b(?:hj|hoje|ontem|amanh[ãa]|dia\s+\d{1,2}|\d{1,2}/\d{1,2})\b`).ReplaceAllString(v, "")
-	v = regexp.MustCompile(`(?i)\b(?:às|as)\s+\d{1,2}(?::\d{1,2})?\s*(?:h|horas?|m|minutos?)?\b`).ReplaceAllString(v, "")
-	v = strings.Trim(regexp.MustCompile(`\s+`).ReplaceAllString(v, " "), " ,.-")
+	v = cleanAmountRe.ReplaceAllString(v, "")
+	v = cleanPaymentRe.ReplaceAllString(v, "")
+	v = cleanDateRe.ReplaceAllString(v, "")
+	v = cleanTimeRe.ReplaceAllString(v, "")
+	v = strings.Trim(cleanSpaceRe.ReplaceAllString(v, " "), " ,.-")
 	if v == "" {
 		return strings.TrimSpace(text)
 	}

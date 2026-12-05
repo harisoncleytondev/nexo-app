@@ -49,3 +49,15 @@ func TestPureGoInference(t *testing.T) {
 		t.Errorf("expected time 14:30, got %v", res3.Data.Time)
 	}
 }
+
+func BenchmarkPureGoInference(b *testing.B) {
+	engine, err := NewEngine()
+	if err != nil {
+		b.Fatalf("failed to initialize NLP engine: %v", err)
+	}
+	ref := time.Date(2026, 12, 5, 14, 0, 0, 0, time.UTC)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = engine.Infer("Comprei uma coca 10 real no pix as 10 horas no dia 10", ref)
+	}
+}

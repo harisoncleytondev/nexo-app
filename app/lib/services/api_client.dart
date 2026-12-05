@@ -14,6 +14,7 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
+  final http.Client _client = http.Client();
   String? token;
 
   String get baseUrl {
@@ -29,12 +30,12 @@ class ApiClient {
       };
 
   Future<dynamic> get(String path) async {
-    final res = await http.get(Uri.parse('$baseUrl$path'), headers: _headers);
+    final res = await _client.get(Uri.parse('$baseUrl$path'), headers: _headers);
     return _handleResponse(res);
   }
 
   Future<dynamic> post(String path, [Map<String, dynamic>? body]) async {
-    final res = await http.post(
+    final res = await _client.post(
       Uri.parse('$baseUrl$path'),
       headers: _headers,
       body: body != null ? jsonEncode(body) : null,
@@ -43,7 +44,7 @@ class ApiClient {
   }
 
   Future<dynamic> put(String path, Map<String, dynamic> body) async {
-    final res = await http.put(
+    final res = await _client.put(
       Uri.parse('$baseUrl$path'),
       headers: _headers,
       body: jsonEncode(body),
@@ -52,7 +53,7 @@ class ApiClient {
   }
 
   Future<dynamic> patch(String path, Map<String, dynamic> body) async {
-    final res = await http.patch(
+    final res = await _client.patch(
       Uri.parse('$baseUrl$path'),
       headers: _headers,
       body: jsonEncode(body),
@@ -61,7 +62,7 @@ class ApiClient {
   }
 
   Future<dynamic> delete(String path) async {
-    final res = await http.delete(Uri.parse('$baseUrl$path'), headers: _headers);
+    final res = await _client.delete(Uri.parse('$baseUrl$path'), headers: _headers);
     return _handleResponse(res);
   }
 

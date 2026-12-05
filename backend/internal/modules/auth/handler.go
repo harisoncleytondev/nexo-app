@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"nexo-backend/internal/middleware"
@@ -336,4 +337,274 @@ func (h *Handler) ClearAllData(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "cleared"})
+}
+
+// Bootstrap returns all initial user state in a single HTTP roundtrip using parallel pgx queries.
+func (h *Handler) Bootstrap(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	ctx := c.Request.Context()
+
+	var (
+		userData       gin.H
+		notifData      gin.H
+		categories     = []gin.H{}
+		txList         = []gin.H{}
+		billsList      = []gin.H{}
+		cardsList      = []gin.H{}
+		instList       = []gin.H{}
+		paidKeys       = []string{}
+		eventsList     = []gin.H{}
+		tasksList      = []gin.H{}
+		wg             sync.WaitGroup
+		firstErr       error
+		errMu          sync.Mutex
+	)
+
+	setErr := func(err error) {
+		if err != nil {
+			errMu.Lock()
+			if firstErr == nil {
+				firstErr = err
+			}
+			errMu.Unlock()
+		}
+	}
+
+	wg.Add(8)
+
+	go func() {
+		defer wg.Done()
+		var name, email string
+		var isGuest, allowFeedback bool
+		var initialBal, incomeGoal int64
+		err := h.pool.QueryRow(ctx, `
+			SELECT name, email, is_guest, initial_balance_cents, monthly_income_goal_cents, allow_ai_feedback
+			FROM users WHERE id = $1
+		`, userID).Scan(&name, &email, &isGuest, &initialBal, &incomeGoal, &allowFeedback)
+		if err != nil {
+			setErr(err)
+			return
+		}
+		userData = gin.H{
+			"id":                        userID,
+			"name":                      name,
+			"email":                     email,
+			"is_guest":                  isGuest,
+			"initial_balance_cents":     initialBal,
+			"monthly_income_goal_cents": incomeGoal,
+			"allow_ai_feedback":         allowFeedback,
+		}
+
+		var enabled, notifyDue, notifyOverdue bool
+		var morningTime string
+		var daysBefore int
+		err = h.pool.QueryRow(ctx, `
+			SELECT enabled, default_morning_time, days_before_due, notify_on_due_date, notify_overdue
+			FROM notification_preferences WHERE user_id = $1
+		`, userID).Scan(&enabled, &morningTime, &daysBefore, &notifyDue, &notifyOverdue)
+		if err != nil {
+			enabled = true
+			morningTime = "06:00"
+			daysBefore = 3
+			notifyDue = true
+			notifyOverdue = true
+		}
+		notifData = gin.H{
+			"enabled":              enabled,
+			"default_morning_time": morningTime,
+			"days_before_due":      daysBefore,
+			"notify_on_due_date":   notifyDue,
+			"notify_overdue":       notifyOverdue,
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		rows, err := h.pool.Query(ctx, `SELECT id, name, is_income, color_value FROM categories WHERE user_id = $1 ORDER BY name`, userID)
+		if err != nil {
+			setErr(err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, name string
+			var isIncome bool
+			var color int64
+			if rows.Scan(&id, &name, &isIncome, &color) == nil {
+				categories = append(categories, gin.H{"id": id, "name": name, "is_income": isIncome, "color_value": color})
+			}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		rows, err := h.pool.Query(ctx, `
+			SELECT id, title, category, amount_cents, type, payment_method, credit_card_id, linked_invoice_key, tx_date, notes
+			FROM transactions WHERE user_id = $1 ORDER BY tx_date DESC, created_at DESC
+		`, userID)
+		if err != nil {
+			setErr(err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, title, category, txType, paymentMethod, notes string
+			var amountCents int64
+			var creditCardID, linkedInv *string
+			var txDate time.Time
+			if rows.Scan(&id, &title, &category, &amountCents, &txType, &paymentMethod, &creditCardID, &linkedInv, &txDate, &notes) == nil {
+				txList = append(txList, gin.H{
+					"id": id, "title": title, "category": category, "amount_cents": amountCents,
+					"type": txType, "payment_method": paymentMethod, "credit_card_id": creditCardID,
+					"linked_invoice_key": linkedInv, "date": txDate.Format("2006-01-02"), "notes": notes,
+				})
+			}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		rows, err := h.pool.Query(ctx, `
+			SELECT id, title, amount_cents, due_date, category, is_recurring, recurring_day, is_active, status, linked_transaction_id
+			FROM bill_obligations WHERE user_id = $1 ORDER BY due_date ASC
+		`, userID)
+		if err != nil {
+			setErr(err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, title, category, status string
+			var amountCents int64
+			var dueDate time.Time
+			var isRecurring, isActive bool
+			var recurringDay int
+			var linkedTx *string
+			if rows.Scan(&id, &title, &amountCents, &dueDate, &category, &isRecurring, &recurringDay, &isActive, &status, &linkedTx) == nil {
+				billsList = append(billsList, gin.H{
+					"id": id, "title": title, "amount_cents": amountCents, "due_date": dueDate.Format("2006-01-02"),
+					"category": category, "is_recurring": isRecurring, "recurring_day": recurringDay,
+					"is_active": isActive, "status": status, "linked_transaction_id": linkedTx,
+				})
+			}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		rows, err := h.pool.Query(ctx, `SELECT id, name, limit_cents, closing_day, due_day FROM credit_cards WHERE user_id = $1 ORDER BY name`, userID)
+		if err != nil {
+			setErr(err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, name string
+			var limitCents int64
+			var closingDay, dueDay int
+			if rows.Scan(&id, &name, &limitCents, &closingDay, &dueDay) == nil {
+				cardsList = append(cardsList, gin.H{"id": id, "name": name, "limit_cents": limitCents, "closing_day": closingDay, "due_day": dueDay})
+			}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		rows, err := h.pool.Query(ctx, `
+			SELECT id, purchase_id, card_id, description, category, installment_number, total_installments, amount_cents, competence_date, invoice_year, invoice_month
+			FROM card_installments WHERE user_id = $1 ORDER BY invoice_year, invoice_month, competence_date
+		`, userID)
+		if err != nil {
+			setErr(err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, purchaseID, cardID, desc, cat string
+			var instNum, totalInst, invYear, invMonth int
+			var amountCents int64
+			var compDate time.Time
+			if rows.Scan(&id, &purchaseID, &cardID, &desc, &cat, &instNum, &totalInst, &amountCents, &compDate, &invYear, &invMonth) == nil {
+				instList = append(instList, gin.H{
+					"id": id, "purchase_id": purchaseID, "card_id": cardID, "description": desc, "category": cat,
+					"installment_number": instNum, "total_installments": totalInst, "amount_cents": amountCents,
+					"competence_date": compDate.Format("2006-01-02"), "invoice_year": invYear, "invoice_month": invMonth,
+				})
+			}
+		}
+
+		paidRows, err := h.pool.Query(ctx, `SELECT invoice_key FROM paid_invoices WHERE user_id = $1`, userID)
+		if err == nil {
+			defer paidRows.Close()
+			for paidRows.Next() {
+				var k string
+				if paidRows.Scan(&k) == nil {
+					paidKeys = append(paidKeys, k)
+				}
+			}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		rows, err := h.pool.Query(ctx, `SELECT id, title, event_date, event_time, description, recurrence FROM agenda_events WHERE user_id = $1 ORDER BY event_date ASC`, userID)
+		if err != nil {
+			setErr(err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, title, desc, rec string
+			var evDate time.Time
+			var evTime *string
+			if rows.Scan(&id, &title, &evDate, &evTime, &desc, &rec) == nil {
+				eventsList = append(eventsList, gin.H{"id": id, "title": title, "date": evDate.Format("2006-01-02"), "time": evTime, "description": desc, "recurrence": rec})
+			}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		rows, err := h.pool.Query(ctx, `SELECT id, title, description, priority, due_date, notify_time, is_done FROM todo_tasks WHERE user_id = $1`, userID)
+		if err != nil {
+			setErr(err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, title, desc, pri string
+			var due *time.Time
+			var nTime *string
+			var done bool
+			if rows.Scan(&id, &title, &desc, &pri, &due, &nTime, &done) == nil {
+				var dueStr *string
+				if due != nil {
+					s := due.Format("2006-01-02")
+					dueStr = &s
+				}
+				tasksList = append(tasksList, gin.H{"id": id, "title": title, "description": desc, "priority": pri, "due_date": dueStr, "notify_time": nTime, "is_done": done})
+			}
+		}
+	}()
+
+	wg.Wait()
+	if firstErr != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load bootstrap state."})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"user":                     userData,
+		"notification_preferences": notifData,
+		"categories":               categories,
+		"transactions":             txList,
+		"bills":                    billsList,
+		"cards": gin.H{
+			"cards":             cardsList,
+			"installments":      instList,
+			"paid_invoice_keys": paidKeys,
+		},
+		"events": eventsList,
+		"tasks":  tasksList,
+	})
 }
