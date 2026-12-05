@@ -35,6 +35,7 @@ flowchart LR
     MC1 --> AND
     MC2 --> AND
     API -- "REST /api/v1" --> MW --> MOD --> DB
+    ML["Pipeline ML (Python / scikit-learn)"] -. "export_weights.py -> weights.json" .-> MOD
 ```
 
 ### Estrutura do Repositório
@@ -67,7 +68,12 @@ Nexo/
 │   │       └── assistant/        # Motor NLP local em Go + registro de feedback
 │   └── migrations/
 │       └── 001_init_schema.sql   # Schema inicial e alterações idempotentes
-├── ml/                           # Artefatos/experimentos de ML
+├── ml/                           # Pipeline de ML/NLP em Python (treino, avaliação e exportação)
+│   ├── app/                      # Serviço FastAPI e modelos (classifier.py, extractor.py, description_model.py)
+│   ├── data/                     # Datasets de treino e casos de regressão (dataset.json, regression_cases.json)
+│   ├── tools/                    # Scripts de dataset, avaliação (evaluate_model.py) e exportação (export_weights.py)
+│   ├── Dockerfile                # Container opcional do serviço FastAPI em Python
+│   └── requirements.txt          # Dependências Python (FastAPI, scikit-learn, joblib)
 ├── docker-compose.yml            # Orquestração PostgreSQL 16 + Backend Go
 └── Makefile                      # Atalhos para Docker e execução local
 ```
@@ -83,13 +89,49 @@ Nexo/
 - **Agenda & Tarefas:**
   - Repetição padrão ou **Personalizada** (múltiplos pares de data e hora no mesmo item).
   - Editor **Markdown** com pré-visualização em tempo real e visualização completa ao clicar no item.
-- **Assistente Financeiro:** interpretação de comandos em linguagem natural via motor NLP embutido no backend Go.
+- **Assistente Financeiro (NLP embarcado em Go):** interpretação de comandos em linguagem natural via modelos TF-IDF + Regressão Logística treinados em Python (`ml/`) e exportados como pesos para execução nativa em Go (`weights.json`).
 - **Relatórios e Exportação:** exportação em **CSV**, **Excel (.xlsx)** e **PDF** abrindo o seletor nativo de destino tanto no **Windows** quanto no **Android**.
 - **Notificações Nativas (0% polling ocioso):**
   - Windows via bandeja Win32 (`Shell_NotifyIconW`) e agendamento single-shot.
   - Android via `AlarmManager` (`NotificationReceiver`).
   - Regras configuráveis para antecedência de vencimentos, aviso no dia do vencimento, contas atrasadas e horário padrão.
 - **Preferências Persistidas:** tema (`light`, `dark`, `system`), metas e preferências de notificação salvos no PostgreSQL, além de botão de sincronização (**Refresh**) que renova o token JWT e recarrega o estado.
+
+---
+
+## Pipeline de Machine Learning e NLP (`ml/`)
+
+O módulo `ml/` é responsável pelo **treinamento, avaliação e exportação** dos modelos de linguagem natural do Assistente Financeiro, permitindo que o backend em Go execute inferências localmente com **baixa latência e sem depender de um servidor Python em produção**.
+
+### Como funciona o fluxo
+
+1. **Treinamento (`ml/app/classifier.py` + `ml/data/dataset.json`):**
+   - `NexoClassifier` treina pipelines `scikit-learn` combinando vetorização **TF-IDF de palavras e n-gramas de caracteres** com **Regressão Logística** para duas tarefas:
+     - **Classificação de intenção (`intent_model`):** identifica se a mensagem é uma despesa, receita, compromisso de agenda, tarefa ou consulta.
+     - **Sugestão de categoria (`category_models`):** prevê a categoria mais provável para cada intenção.
+2. **Extração de entidades (`ml/app/extractor.py`):**
+   - Extrai valores monetários (`extract_amount`), datas/horários (`extract_date_and_time`) e forma de pagamento (`extract_payment_method`).
+3. **Avaliação e Regressão (`ml/tools/evaluate_model.py`):**
+   - Executa validação *train/test split* (`80/20`) exigindo acurácia mínima de **80%** (`intent_accuracy >= 0.80`) antes de aceitar novos dados.
+4. **Exportação para o Backend Go (`ml/tools/export_weights.py`):**
+   - Serializa vocabulários, vetores IDF, coeficientes e interceptos dos modelos treinados diretamente para `backend/internal/modules/assistant/weights.json`.
+   - O backend Go (`nlp.go`) carrega esse arquivo para classificar mensagens em tempo real sem chamadas externas nem container Python extra.
+
+### Comandos úteis do módulo `ml/`
+
+```bash
+cd ml
+pip install -r requirements.txt
+
+# Avaliar acurácia do classificador de intenções
+python tools/evaluate_model.py
+
+# Retreinar e exportar os pesos atualizados para o backend Go
+python tools/export_weights.py
+
+# (Opcional) Subir o serviço FastAPI de prototipagem em Python
+uvicorn app.main:app --reload --port 8001
+```
 
 ---
 
