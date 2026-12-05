@@ -17,5 +17,8 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Go binaries
+*.exe
+
 # Local specification document (never commit)
 especificacao_aplicativo_gestao_financeira.docx

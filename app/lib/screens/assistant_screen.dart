@@ -1,6 +1,5 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import '../services/api_client.dart';
 import '../state/nexo_store.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
@@ -27,42 +26,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
   String? _editTime;
   bool _hasPreview = false;
 
-  Map<String, dynamic> _localFallbackInfer(String text) {
-    final lower = text.toLowerCase();
-    String intent = 'despesa';
-    String category = 'Outros';
-    if (lower.contains('recebi') || lower.contains('salário') || lower.contains('salario') || lower.contains('freela')) {
-      intent = 'receita';
-      category = lower.contains('freela') ? 'Freelance' : 'Salário';
-    } else if (lower.contains('reunião') || lower.contains('reuniao') || lower.contains('consulta') || lower.contains('dentista')) {
-      intent = 'agenda';
-      category = 'Compromisso';
-    } else if (lower.contains('lembrar') || lower.contains('tarefa')) {
-      intent = 'tarefa';
-      category = 'Tarefa';
-    } else if (lower.contains('mercado') || lower.contains('coca') || lower.contains('almoço') || lower.contains('ifood')) {
-      category = 'Alimentação';
-    } else if (lower.contains('uber') || lower.contains('gasolina')) {
-      category = 'Transporte';
-    }
-
-    final numMatch = RegExp(r'(\d+(?:[.,]\d{1,2})?)').firstMatch(lower);
-    final amount = numMatch != null ? double.tryParse(numMatch.group(1)!.replaceAll(',', '.')) : null;
-
-    return {
-      'intent': intent,
-      'confidence': 0.80,
-      'data': {
-        'amount': (intent == 'despesa' || intent == 'receita') ? amount : null,
-        'description': text.trim(),
-        'suggested_category': category,
-        'payment_method': lower.contains('pix') ? 'Pix' : 'Débito',
-        'date': '2026-12-05',
-        'time': null,
-      },
-    };
-  }
-
   Future<void> _sendToAssistant([String? preset]) async {
     final text = (preset ?? _inputController.text).trim();
     if (text.isEmpty) return;
@@ -72,21 +35,15 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
     Map<String, dynamic> parsed;
     try {
-      final response = await http
-          .post(
-            Uri.parse('http://localhost:8000/infer'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'text': text}),
-          )
-          .timeout(const Duration(seconds: 3));
-
-      if (response.statusCode == 200) {
-        parsed = jsonDecode(response.body) as Map<String, dynamic>;
-      } else {
-        parsed = _localFallbackInfer(text);
-      }
-    } catch (_) {
-      parsed = _localFallbackInfer(text);
+      final res = await apiClient.post('/assistant/infer', {'text': text});
+      parsed = res as Map<String, dynamic>;
+    } catch (e) {
+      setState(() => _loading = false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erro ao consultar assistente no backend: $e')),
+      );
+      return;
     }
 
     final data = parsed['data'] as Map<String, dynamic>;

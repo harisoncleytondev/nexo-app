@@ -3,14 +3,22 @@ import '../state/nexo_store.dart';
 import '../theme/app_theme.dart';
 import 'home_shell.dart';
 
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
 
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
+  bool _guestLoading = false;
+
   void _openAuthSheet(BuildContext context, {required bool isRegister}) {
-    final nameCtrl = TextEditingController(text: isRegister ? '' : 'Harison Cleyton');
-    final emailCtrl = TextEditingController(text: isRegister ? '' : 'harison@nexo.app');
-    final passCtrl = TextEditingController(text: isRegister ? '' : '12345678');
+    final nameCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
     String? errorMsg;
+    bool submitting = false;
 
     showModalBottomSheet(
       context: context,
@@ -36,7 +44,7 @@ class WelcomeScreen extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     isRegister
-                        ? 'Seus dados financeiros ficam protegidos e isolados no seu perfil.'
+                        ? 'Seus dados financeiros serão salvos com segurança no PostgreSQL.'
                         : 'Acesse suas contas, cartões, agenda e assistente financeiro.',
                     style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
                   ),
@@ -74,29 +82,55 @@ class WelcomeScreen extends StatelessWidget {
                   ],
                   const SizedBox(height: 20),
                   ElevatedButton(
-                    onPressed: () {
-                      final email = emailCtrl.text.trim();
-                      final pass = passCtrl.text;
-                      final name = isRegister ? nameCtrl.text.trim() : (nexoStore.user.name);
-                      if (isRegister && name.isEmpty) {
-                        setModalState(() => errorMsg = 'Informe seu nome para criar a conta.');
-                        return;
-                      }
-                      if (!email.contains('@')) {
-                        setModalState(() => errorMsg = 'Informe um endereço de e-mail válido.');
-                        return;
-                      }
-                      if (pass.length < 6) {
-                        setModalState(() => errorMsg = 'A senha deve ter pelo menos 6 caracteres.');
-                        return;
-                      }
-                      nexoStore.loginUser(name: name, email: email, guest: false);
-                      Navigator.pop(ctx);
-                      Navigator.of(context).pushReplacement(
-                        MaterialPageRoute(builder: (_) => const HomeShell()),
-                      );
-                    },
-                    child: Text(isRegister ? 'Criar conta e entrar' : 'Entrar'),
+                    onPressed: submitting
+                        ? null
+                        : () async {
+                            final email = emailCtrl.text.trim();
+                            final pass = passCtrl.text;
+                            final name = nameCtrl.text.trim();
+                            if (isRegister && name.isEmpty) {
+                              setModalState(() => errorMsg = 'Informe seu nome para criar a conta.');
+                              return;
+                            }
+                            if (!email.contains('@')) {
+                              setModalState(() => errorMsg = 'Informe um endereço de e-mail válido.');
+                              return;
+                            }
+                            if (pass.length < 6) {
+                              setModalState(() => errorMsg = 'A senha deve ter pelo menos 6 caracteres.');
+                              return;
+                            }
+
+                            setModalState(() {
+                              submitting = true;
+                              errorMsg = null;
+                            });
+                            try {
+                              if (isRegister) {
+                                await nexoStore.authenticateRegister(name, email, pass);
+                              } else {
+                                await nexoStore.authenticateLogin(email, pass);
+                              }
+                              if (!ctx.mounted) return;
+                              Navigator.pop(ctx);
+                              if (!context.mounted) return;
+                              Navigator.of(context).pushReplacement(
+                                MaterialPageRoute(builder: (_) => const HomeShell()),
+                              );
+                            } catch (e) {
+                              setModalState(() {
+                                submitting = false;
+                                errorMsg = e.toString();
+                              });
+                            }
+                          },
+                    child: submitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : Text(isRegister ? 'Criar conta e entrar' : 'Entrar'),
                   ),
                 ],
               ),
@@ -105,6 +139,24 @@ class WelcomeScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _enterAsGuest() async {
+    setState(() => _guestLoading = true);
+    try {
+      await nexoStore.authenticateGuest();
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const HomeShell()),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível conectar ao servidor: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _guestLoading = false);
+    }
   }
 
   @override
@@ -163,16 +215,13 @@ class WelcomeScreen extends StatelessWidget {
                   const SizedBox(height: 14),
                   Center(
                     child: TextButton(
-                      onPressed: () {
-                        nexoStore.loginUser(name: 'Visitante', email: 'modo.local@nexo.app', guest: true);
-                        Navigator.of(context).pushReplacement(
-                          MaterialPageRoute(builder: (_) => const HomeShell()),
-                        );
-                      },
-                      child: const Text(
-                        'Continuar sem conta (Modo Local)',
-                        style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
-                      ),
+                      onPressed: _guestLoading ? null : _enterAsGuest,
+                      child: _guestLoading
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Text(
+                              'Continuar sem conta (Modo Local)',
+                              style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
+                            ),
                     ),
                   ),
                 ],

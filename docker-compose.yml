@@ -17,19 +17,26 @@ services:
       timeout: 5s
       retries: 5
 
-  ml:
+  backend:
     build:
-      context: ./ml
+      context: ./backend
       dockerfile: Dockerfile
-    container_name: nexo_ml
+    container_name: nexo_backend
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 8080
+      DATABASE_URL: postgres://nexo:nexo_dev_password@postgres:5432/nexo_db?sslmode=disable
+      JWT_SECRET: nexo-local-dev-secret
     ports:
-      - "8000:8000"
+      - "8080:8080"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
       interval: 10s
       timeout: 5s
-      retries: 3
+      retries: 5
 
 volumes:
   postgres_data:

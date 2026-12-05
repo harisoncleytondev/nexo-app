@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../services/api_client.dart';
 
 enum TransactionType { income, expense, invoicePayment }
 
@@ -240,351 +241,218 @@ class AssistantFeedbackEntry {
 }
 
 class NexoStore extends ChangeNotifier {
+  final bool offlineMode;
+
+  NexoStore({this.offlineMode = false});
+
   ThemeMode themeMode = ThemeMode.light;
   int initialBalanceCents = 0;
+  bool isLoading = false;
 
   UserProfile user = UserProfile(
-    name: 'Harison Cleyton',
-    email: 'harison@nexo.app',
+    name: 'Usuário',
+    email: '',
     monthlyIncomeGoalCents: 600000,
   );
   NotificationPreferences notificationPrefs = NotificationPreferences();
 
-  final Set<String> _paidInvoiceKeys = {'card_nubank_2026_10', 'card_nubank_2026_11'};
+  final Set<String> _paidInvoiceKeys = {};
   final List<AssistantFeedbackEntry> assistantFeedbackLog = [];
+  final List<CategoryItem> categories = [];
+  final List<CreditCardItem> creditCards = [];
+  final List<CardInstallmentItem> cardInstallments = [];
+  final List<TransactionItem> transactions = [];
+  final List<BillObligation> billObligations = [];
+  final List<AgendaEvent> agendaEvents = [];
+  final List<TodoTask> tasks = [];
 
-  final List<CategoryItem> categories = [
-    CategoryItem(id: 'c_food', name: 'Alimentação', isIncome: false, colorValue: 0xFF6D38E8),
-    CategoryItem(id: 'c_trans', name: 'Transporte', isIncome: false, colorValue: 0xFF0EA5E9),
-    CategoryItem(id: 'c_home', name: 'Moradia', isIncome: false, colorValue: 0xFF10B981),
-    CategoryItem(id: 'c_health', name: 'Saúde', isIncome: false, colorValue: 0xFFEF4444),
-    CategoryItem(id: 'c_leisure', name: 'Lazer', isIncome: false, colorValue: 0xFFF59E0B),
-    CategoryItem(id: 'c_edu', name: 'Educação', isIncome: false, colorValue: 0xFF6366F1),
-    CategoryItem(id: 'c_subs', name: 'Assinaturas', isIncome: false, colorValue: 0xFFEC4899),
-    CategoryItem(id: 'c_shop', name: 'Compras', isIncome: false, colorValue: 0xFF14B8A6),
-    CategoryItem(id: 'c_other', name: 'Outros', isIncome: false, colorValue: 0xFF64748B),
-    CategoryItem(id: 'c_sal', name: 'Salário', isIncome: true, colorValue: 0xFF15803D),
-    CategoryItem(id: 'c_free', name: 'Freelance', isIncome: true, colorValue: 0xFF0284C7),
-    CategoryItem(id: 'c_inv', name: 'Investimentos', isIncome: true, colorValue: 0xFF7C3AED),
-  ];
+  // ==================== AUTH & HYDRATION ====================
 
-  final List<CreditCardItem> creditCards = [
-    CreditCardItem(
-      id: 'card_nubank',
-      name: 'Nubank Ultravioleta',
-      limitCents: 600000,
-      closingDay: 3,
-      dueDay: 10,
-    ),
-    CreditCardItem(
-      id: 'card_inter',
-      name: 'Inter Black',
-      limitCents: 450000,
-      closingDay: 18,
-      dueDay: 25,
-    ),
-  ];
+  Future<void> authenticateLogin(String email, String password) async {
+    final res = await apiClient.post('/auth/login', {
+      'email': email,
+      'password': password,
+    }) as Map<String, dynamic>;
+    apiClient.token = res['token'] as String;
+    await loadAllFromBackend();
+  }
 
-  final List<CardInstallmentItem> cardInstallments = [
-    CardInstallmentItem(
-      id: 'inst_1',
-      purchaseId: 'pur_monitor',
-      cardId: 'card_nubank',
-      description: 'Monitor Dell 27"',
-      category: 'Compras',
-      installmentNumber: 1,
-      totalInstallments: 3,
-      amountCents: 45000,
-      competenceDate: DateTime(2026, 11, 12),
-      invoiceYear: 2026,
-      invoiceMonth: 11,
-    ),
-    CardInstallmentItem(
-      id: 'inst_2',
-      purchaseId: 'pur_monitor',
-      cardId: 'card_nubank',
-      description: 'Monitor Dell 27"',
-      category: 'Compras',
-      installmentNumber: 2,
-      totalInstallments: 3,
-      amountCents: 45000,
-      competenceDate: DateTime(2026, 12, 12),
-      invoiceYear: 2026,
-      invoiceMonth: 12,
-    ),
-    CardInstallmentItem(
-      id: 'inst_3',
-      purchaseId: 'pur_monitor',
-      cardId: 'card_nubank',
-      description: 'Monitor Dell 27"',
-      category: 'Compras',
-      installmentNumber: 3,
-      totalInstallments: 3,
-      amountCents: 45000,
-      competenceDate: DateTime(2027, 1, 12),
-      invoiceYear: 2027,
-      invoiceMonth: 1,
-    ),
-    CardInstallmentItem(
-      id: 'inst_4',
-      purchaseId: 'pur_stream',
-      cardId: 'card_nubank',
-      description: 'Game Pass + Spotify',
-      category: 'Assinaturas',
-      installmentNumber: 1,
-      totalInstallments: 1,
-      amountCents: 6490,
-      competenceDate: DateTime(2026, 12, 2),
-      invoiceYear: 2026,
-      invoiceMonth: 12,
-    ),
-    CardInstallmentItem(
-      id: 'inst_5',
-      purchaseId: 'pur_market',
-      cardId: 'card_inter',
-      description: 'Atacadão Compras do Mês',
-      category: 'Alimentação',
-      installmentNumber: 1,
-      totalInstallments: 1,
-      amountCents: 48500,
-      competenceDate: DateTime(2026, 12, 3),
-      invoiceYear: 2026,
-      invoiceMonth: 12,
-    ),
-  ];
+  Future<void> authenticateRegister(String name, String email, String password) async {
+    final res = await apiClient.post('/auth/register', {
+      'name': name,
+      'email': email,
+      'password': password,
+    }) as Map<String, dynamic>;
+    apiClient.token = res['token'] as String;
+    await loadAllFromBackend();
+  }
 
-  final List<TransactionItem> transactions = [
-    TransactionItem(
-      id: 't_dec_1',
-      title: 'Salário Mensal',
-      category: 'Salário',
-      amountCents: 480000,
-      type: TransactionType.income,
-      paymentMethod: 'Pix',
-      date: DateTime(2026, 12, 5),
-    ),
-    TransactionItem(
-      id: 't_dec_2',
-      title: 'Freelance API Go',
-      category: 'Freelance',
-      amountCents: 120000,
-      type: TransactionType.income,
-      paymentMethod: 'Pix',
-      date: DateTime(2026, 12, 3),
-    ),
-    TransactionItem(
-      id: 't_dec_3',
-      title: 'Aluguel Apartamento',
-      category: 'Moradia',
-      amountCents: 135000,
-      type: TransactionType.expense,
-      paymentMethod: 'Pix',
-      date: DateTime(2026, 12, 5),
-    ),
-    TransactionItem(
-      id: 't_dec_4',
-      title: 'Supermercado São José',
-      category: 'Alimentação',
-      amountCents: 34250,
-      type: TransactionType.expense,
-      paymentMethod: 'Débito',
-      date: DateTime(2026, 12, 4),
-    ),
-    TransactionItem(
-      id: 't_dec_5',
-      title: 'Uber + Combustível',
-      category: 'Transporte',
-      amountCents: 18500,
-      type: TransactionType.expense,
-      paymentMethod: 'Pix',
-      date: DateTime(2026, 12, 3),
-    ),
-    TransactionItem(
-      id: 't_dec_6',
-      title: 'Farmácia Pague Menos',
-      category: 'Saúde',
-      amountCents: 9490,
-      type: TransactionType.expense,
-      paymentMethod: 'Débito',
-      date: DateTime(2026, 12, 2),
-    ),
-    TransactionItem(
-      id: 't_nov_1',
-      title: 'Salário Mensal',
-      category: 'Salário',
-      amountCents: 480000,
-      type: TransactionType.income,
-      paymentMethod: 'Pix',
-      date: DateTime(2026, 11, 5),
-    ),
-    TransactionItem(
-      id: 't_nov_2',
-      title: 'Aluguel Apartamento',
-      category: 'Moradia',
-      amountCents: 135000,
-      type: TransactionType.expense,
-      paymentMethod: 'Pix',
-      date: DateTime(2026, 11, 5),
-    ),
-    TransactionItem(
-      id: 't_nov_3',
-      title: 'Mercado e Feira',
-      category: 'Alimentação',
-      amountCents: 69000,
-      type: TransactionType.expense,
-      paymentMethod: 'Débito',
-      date: DateTime(2026, 11, 16),
-    ),
-    TransactionItem(
-      id: 't_nov_4',
-      title: 'Transporte e Gasolina',
-      category: 'Transporte',
-      amountCents: 24000,
-      type: TransactionType.expense,
-      paymentMethod: 'Pix',
-      date: DateTime(2026, 11, 20),
-    ),
-    TransactionItem(
-      id: 't_nov_5',
-      title: 'Jantar & Cinema',
-      category: 'Lazer',
-      amountCents: 17500,
-      type: TransactionType.expense,
-      paymentMethod: 'Débito',
-      date: DateTime(2026, 11, 24),
-    ),
-    TransactionItem(
-      id: 't_nov_6',
-      title: 'Pagamento Fatura Nubank 11/2026',
-      category: 'Fatura de Cartão',
-      amountCents: 45000,
-      type: TransactionType.invoicePayment,
-      paymentMethod: 'Saldo Nexo',
-      linkedInvoiceKey: 'card_nubank_2026_11',
-      date: DateTime(2026, 11, 10),
-    ),
-    TransactionItem(
-      id: 't_oct_1',
-      title: 'Salário Mensal',
-      category: 'Salário',
-      amountCents: 480000,
-      type: TransactionType.income,
-      paymentMethod: 'Pix',
-      date: DateTime(2026, 10, 5),
-    ),
-    TransactionItem(
-      id: 't_oct_2',
-      title: 'Aluguel + Condomínio',
-      category: 'Moradia',
-      amountCents: 135000,
-      type: TransactionType.expense,
-      paymentMethod: 'Pix',
-      date: DateTime(2026, 10, 5),
-    ),
-    TransactionItem(
-      id: 't_oct_3',
-      title: 'Alimentação Outubro',
-      category: 'Alimentação',
-      amountCents: 61000,
-      type: TransactionType.expense,
-      paymentMethod: 'Débito',
-      date: DateTime(2026, 10, 18),
-    ),
-    TransactionItem(
-      id: 't_oct_4',
-      title: 'Curso Técnico & Livros',
-      category: 'Educação',
-      amountCents: 28900,
-      type: TransactionType.expense,
-      paymentMethod: 'Pix',
-      date: DateTime(2026, 10, 22),
-    ),
-  ];
+  Future<void> authenticateGuest() async {
+    final res = await apiClient.post('/auth/guest') as Map<String, dynamic>;
+    apiClient.token = res['token'] as String;
+    await loadAllFromBackend();
+  }
 
-  final List<BillObligation> billObligations = [
-    BillObligation(
-      id: 'b_dec_1',
-      title: 'Internet Fibra 600Mb',
-      amountCents: 10990,
-      dueDate: DateTime(2026, 12, 10),
-      category: 'Moradia',
-      isRecurring: true,
-      recurringDay: 10,
-      status: BillStatus.pending,
-    ),
-    BillObligation(
-      id: 'b_dec_2',
-      title: 'Energia Elétrica (Neoenergia)',
-      amountCents: 18500,
-      dueDate: DateTime(2026, 12, 14),
-      category: 'Moradia',
-      isRecurring: true,
-      recurringDay: 14,
-      status: BillStatus.pending,
-    ),
-    BillObligation(
-      id: 'b_dec_3',
-      title: 'IPTU Parcela Final',
-      amountCents: 14200,
-      dueDate: DateTime(2026, 12, 2),
-      category: 'Moradia',
-      isRecurring: false,
-      recurringDay: 2,
-      status: BillStatus.overdue,
-    ),
-    BillObligation(
-      id: 'b_dec_4',
-      title: 'Academia Smart',
-      amountCents: 11990,
-      dueDate: DateTime(2026, 12, 18),
-      category: 'Saúde',
-      isRecurring: true,
-      recurringDay: 18,
-      isActive: false,
-      status: BillStatus.pending,
-    ),
-  ];
+  void logout() {
+    apiClient.token = null;
+    initialBalanceCents = 0;
+    categories.clear();
+    creditCards.clear();
+    cardInstallments.clear();
+    transactions.clear();
+    billObligations.clear();
+    agendaEvents.clear();
+    tasks.clear();
+    _paidInvoiceKeys.clear();
+    notifyListeners();
+  }
 
-  final List<AgendaEvent> agendaEvents = [
-    AgendaEvent(
-      id: 'ev_1',
-      title: 'Consulta Dentista',
-      date: DateTime(2026, 12, 6),
-      time: '14:30',
-      description: 'Clínica Boa Viagem — levar exames',
-    ),
-    AgendaEvent(
-      id: 'ev_2',
-      title: 'Revisão Financeira Mensal',
-      date: DateTime(2026, 12, 5),
-      time: null,
-      description: 'Conferir faturas e metas de dezembro',
-      recurrence: 'Mensal',
-    ),
-  ];
+  Future<void> loadAllFromBackend() async {
+    if (offlineMode || apiClient.token == null) return;
+    isLoading = true;
+    notifyListeners();
 
-  final List<TodoTask> tasks = [
-    TodoTask(
-      id: 'tk_1',
-      title: 'Quitar parcela atrasada do IPTU',
-      description: 'Pagar pelo app do banco',
-      priority: 'Alta',
-      dueDate: DateTime(2026, 12, 5),
-      notifyTime: '15:30',
-    ),
-    TodoTask(
-      id: 'tk_2',
-      title: 'Separar notas fiscais do freelance',
-      description: 'Organizar pasta contábil',
-      priority: 'Média',
-      dueDate: DateTime(2026, 12, 6),
-      notifyTime: null,
-    ),
-  ];
+    try {
+      final results = await Future.wait([
+        apiClient.get('/me'),
+        apiClient.get('/categories'),
+        apiClient.get('/transactions'),
+        apiClient.get('/bills'),
+        apiClient.get('/cards'),
+        apiClient.get('/agenda/events'),
+        apiClient.get('/tasks'),
+      ]);
+
+      final meData = results[0] as Map<String, dynamic>;
+      final u = meData['user'] as Map<String, dynamic>;
+      final np = meData['notification_preferences'] as Map<String, dynamic>;
+
+      user = UserProfile(
+        name: u['name'] as String,
+        email: u['email'] as String,
+        isGuest: (u['is_guest'] as bool?) ?? false,
+        monthlyIncomeGoalCents: (u['monthly_income_goal_cents'] as num).toInt(),
+        allowAssistantTrainingFeedback: (u['allow_ai_feedback'] as bool?) ?? true,
+      );
+      initialBalanceCents = (u['initial_balance_cents'] as num).toInt();
+
+      notificationPrefs = NotificationPreferences(
+        enabled: (np['enabled'] as bool?) ?? true,
+        defaultMorningTime: (np['default_morning_time'] as String?) ?? '06:00',
+        daysBeforeDue: (np['days_before_due'] as num?)?.toInt() ?? 3,
+        notifyOnDueDate: (np['notify_on_due_date'] as bool?) ?? true,
+        notifyOverdue: (np['notify_overdue'] as bool?) ?? true,
+      );
+
+      categories
+        ..clear()
+        ..addAll((results[1] as List).map((e) => CategoryItem(
+              id: e['id'] as String,
+              name: e['name'] as String,
+              isIncome: e['is_income'] as bool,
+              colorValue: (e['color_value'] as num).toInt(),
+            )));
+
+      transactions
+        ..clear()
+        ..addAll((results[2] as List).map((e) => TransactionItem(
+              id: e['id'] as String,
+              title: e['title'] as String,
+              category: e['category'] as String,
+              amountCents: (e['amount_cents'] as num).toInt(),
+              type: switch (e['type']) {
+                'income' => TransactionType.income,
+                'invoicePayment' => TransactionType.invoicePayment,
+                _ => TransactionType.expense,
+              },
+              paymentMethod: e['payment_method'] as String,
+              creditCardId: e['credit_card_id'] as String?,
+              linkedInvoiceKey: e['linked_invoice_key'] as String?,
+              date: DateTime.parse(e['date'] as String),
+              notes: (e['notes'] as String?) ?? '',
+            )));
+
+      billObligations
+        ..clear()
+        ..addAll((results[3] as List).map((e) => BillObligation(
+              id: e['id'] as String,
+              title: e['title'] as String,
+              amountCents: (e['amount_cents'] as num).toInt(),
+              dueDate: DateTime.parse(e['due_date'] as String),
+              category: e['category'] as String,
+              isRecurring: e['is_recurring'] as bool,
+              recurringDay: (e['recurring_day'] as num).toInt(),
+              isActive: e['is_active'] as bool,
+              status: switch (e['status']) {
+                'paid' => BillStatus.paid,
+                'overdue' => BillStatus.overdue,
+                'canceled' => BillStatus.canceled,
+                _ => BillStatus.pending,
+              },
+              linkedTransactionId: e['linked_transaction_id'] as String?,
+            )));
+
+      final cardsData = results[4] as Map<String, dynamic>;
+      creditCards
+        ..clear()
+        ..addAll((cardsData['cards'] as List).map((e) => CreditCardItem(
+              id: e['id'] as String,
+              name: e['name'] as String,
+              limitCents: (e['limit_cents'] as num).toInt(),
+              closingDay: (e['closing_day'] as num).toInt(),
+              dueDay: (e['due_day'] as num).toInt(),
+            )));
+
+      cardInstallments
+        ..clear()
+        ..addAll((cardsData['installments'] as List).map((e) => CardInstallmentItem(
+              id: e['id'] as String,
+              purchaseId: e['purchase_id'] as String,
+              cardId: e['card_id'] as String,
+              description: e['description'] as String,
+              category: e['category'] as String,
+              installmentNumber: (e['installment_number'] as num).toInt(),
+              totalInstallments: (e['total_installments'] as num).toInt(),
+              amountCents: (e['amount_cents'] as num).toInt(),
+              competenceDate: DateTime.parse(e['competence_date'] as String),
+              invoiceYear: (e['invoice_year'] as num).toInt(),
+              invoiceMonth: (e['invoice_month'] as num).toInt(),
+            )));
+
+      _paidInvoiceKeys
+        ..clear()
+        ..addAll((cardsData['paid_invoice_keys'] as List).map((e) => e.toString()));
+
+      agendaEvents
+        ..clear()
+        ..addAll((results[5] as List).map((e) => AgendaEvent(
+              id: e['id'] as String,
+              title: e['title'] as String,
+              date: DateTime.parse(e['date'] as String),
+              time: e['time'] as String?,
+              description: (e['description'] as String?) ?? '',
+              recurrence: (e['recurrence'] as String?) ?? 'Nenhuma',
+            )));
+
+      tasks
+        ..clear()
+        ..addAll((results[6] as List).map((e) => TodoTask(
+              id: e['id'] as String,
+              title: e['title'] as String,
+              description: (e['description'] as String?) ?? '',
+              priority: (e['priority'] as String?) ?? 'Média',
+              dueDate: e['due_date'] != null ? DateTime.parse(e['due_date'] as String) : null,
+              notifyTime: e['notify_time'] as String?,
+              isDone: (e['is_done'] as bool?) ?? false,
+            )));
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
 
   // ==================== UNIFIED BALANCE & BUSINESS LOGIC ====================
 
-  /// Single unified balance managed 100% by the application.
   int get unifiedBalanceCents {
     var balance = initialBalanceCents;
     for (final t in transactions) {
@@ -610,7 +478,6 @@ class NexoStore extends ChangeNotifier {
         .fold(0, (sum, t) => sum + t.amountCents);
   }
 
-  /// Consumption expenses in a given month (direct expenses + card installments of that month; never double counts invoicePayment!).
   int consumptionExpenseForMonthCents(int year, int month) {
     final direct = transactions
         .where((t) =>
@@ -658,6 +525,7 @@ class NexoStore extends ChangeNotifier {
       grouped.putIfAbsent(inst.invoiceKey, () => []).add(inst);
     }
     final result = <CreditInvoiceSummary>[];
+    final now = DateTime.now();
     for (final entry in grouped.entries) {
       final first = entry.value.first;
       final card = creditCards.where((c) => c.id == first.cardId).firstOrNull;
@@ -666,9 +534,9 @@ class NexoStore extends ChangeNotifier {
       InvoiceStatus status = InvoiceStatus.open;
       if (_paidInvoiceKeys.contains(entry.key)) {
         status = InvoiceStatus.paid;
-      } else if (first.invoiceYear < 2026 ||
-          (first.invoiceYear == 2026 && first.invoiceMonth < 12) ||
-          (first.invoiceYear == 2026 && first.invoiceMonth == 12 && 5 >= card.closingDay)) {
+      } else if (first.invoiceYear < now.year ||
+          (first.invoiceYear == now.year && first.invoiceMonth < now.month) ||
+          (first.invoiceYear == now.year && first.invoiceMonth == now.month && now.day >= card.closingDay)) {
         status = InvoiceStatus.closed;
       }
 
@@ -689,9 +557,12 @@ class NexoStore extends ChangeNotifier {
     return result;
   }
 
-  int get openInvoicesCents => allInvoices
-      .where((inv) => inv.status != InvoiceStatus.paid && inv.year == 2026 && inv.month == 12)
-      .fold(0, (sum, inv) => sum + inv.totalCents);
+  int get openInvoicesCents {
+    final now = DateTime.now();
+    return allInvoices
+        .where((inv) => inv.status != InvoiceStatus.paid && inv.year == now.year && inv.month == now.month)
+        .fold(0, (sum, inv) => sum + inv.totalCents);
+  }
 
   int availableCardLimitCents(String cardId) {
     final card = creditCards.where((c) => c.id == cardId).firstOrNull;
@@ -705,49 +576,107 @@ class NexoStore extends ChangeNotifier {
   int get projectedBalanceCents =>
       unifiedBalanceCents - pendingObligationsCents - openInvoicesCents;
 
-  // ==================== FULL CRUD MUTATIONS ====================
+  // ==================== FULL PERSISTENT CRUD MUTATIONS ====================
+
+  String _isoDate(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   void setThemeMode(ThemeMode mode) {
     themeMode = mode;
     notifyListeners();
   }
 
-  void setInitialBalanceCents(int cents) {
+  Future<void> setInitialBalanceCents(int cents) async {
     initialBalanceCents = cents;
     notifyListeners();
+    if (!offlineMode) {
+      await apiClient.put('/me/balance', {'initial_balance_cents': cents});
+    }
   }
 
-  void updateProfile({required String name, required String email, required int goalCents, required bool allowFeedback}) {
+  Future<void> updateProfile({
+    required String name,
+    required String email,
+    required int goalCents,
+    required bool allowFeedback,
+  }) async {
     user
       ..name = name
       ..email = email
       ..monthlyIncomeGoalCents = goalCents
       ..allowAssistantTrainingFeedback = allowFeedback;
     notifyListeners();
+    if (!offlineMode) {
+      await apiClient.put('/me', {
+        'name': name,
+        'email': email,
+        'monthly_income_goal_cents': goalCents,
+        'allow_ai_feedback': allowFeedback,
+      });
+    }
   }
 
-  void loginUser({required String name, required String email, bool guest = false}) {
-    user = UserProfile(name: name, email: email, isGuest: guest);
-    notifyListeners();
-  }
-
-  void updateNotificationPreferences(NotificationPreferences prefs) {
+  Future<void> updateNotificationPreferences(NotificationPreferences prefs) async {
     notificationPrefs = prefs;
     notifyListeners();
+    if (!offlineMode) {
+      await apiClient.put('/me/notifications', {
+        'enabled': prefs.enabled,
+        'default_morning_time': prefs.defaultMorningTime,
+        'days_before_due': prefs.daysBeforeDue,
+        'notify_on_due_date': prefs.notifyOnDueDate,
+        'notify_overdue': prefs.notifyOverdue,
+      });
+    }
   }
 
-  void addCategory(CategoryItem item) {
+  Future<void> addCategory(CategoryItem item) async {
+    if (!offlineMode) {
+      await apiClient.post('/categories', {
+        'name': item.name,
+        'is_income': item.isIncome,
+        'color_value': item.colorValue,
+      });
+      await loadAllFromBackend();
+      return;
+    }
     categories.add(item);
     notifyListeners();
   }
 
-  // Transactions CRUD
-  void addTransaction(TransactionItem item) {
+  // Transactions
+  Future<void> addTransaction(TransactionItem item) async {
+    if (!offlineMode) {
+      await apiClient.post('/transactions', {
+        'title': item.title,
+        'category': item.category,
+        'amount_cents': item.amountCents,
+        'type': item.isIncome ? 'income' : 'expense',
+        'payment_method': item.paymentMethod,
+        'date': _isoDate(item.date),
+        'notes': item.notes,
+      });
+      await loadAllFromBackend();
+      return;
+    }
     transactions.insert(0, item);
     notifyListeners();
   }
 
-  void updateTransaction(TransactionItem updated) {
+  Future<void> updateTransaction(TransactionItem updated) async {
+    if (!offlineMode) {
+      await apiClient.put('/transactions/${updated.id}', {
+        'title': updated.title,
+        'category': updated.category,
+        'amount_cents': updated.amountCents,
+        'type': updated.isIncome ? 'income' : 'expense',
+        'payment_method': updated.paymentMethod,
+        'date': _isoDate(updated.date),
+        'notes': updated.notes,
+      });
+      await loadAllFromBackend();
+      return;
+    }
     final idx = transactions.indexWhere((t) => t.id == updated.id);
     if (idx != -1) {
       transactions[idx] = updated;
@@ -755,18 +684,41 @@ class NexoStore extends ChangeNotifier {
     }
   }
 
-  void deleteTransaction(String id) {
+  Future<void> deleteTransaction(String id) async {
     transactions.removeWhere((t) => t.id == id);
     notifyListeners();
+    if (!offlineMode) {
+      await apiClient.delete('/transactions/$id');
+    }
   }
 
-  // Credit Cards & Invoices CRUD
-  void addCreditCard(CreditCardItem card) {
+  // Credit Cards & Invoices
+  Future<void> addCreditCard(CreditCardItem card) async {
+    if (!offlineMode) {
+      await apiClient.post('/cards', {
+        'name': card.name,
+        'limit_cents': card.limitCents,
+        'closing_day': card.closingDay,
+        'due_day': card.dueDay,
+      });
+      await loadAllFromBackend();
+      return;
+    }
     creditCards.add(card);
     notifyListeners();
   }
 
-  void updateCreditCard(CreditCardItem updated) {
+  Future<void> updateCreditCard(CreditCardItem updated) async {
+    if (!offlineMode) {
+      await apiClient.put('/cards/${updated.id}', {
+        'name': updated.name,
+        'limit_cents': updated.limitCents,
+        'closing_day': updated.closingDay,
+        'due_day': updated.dueDay,
+      });
+      await loadAllFromBackend();
+      return;
+    }
     final idx = creditCards.indexWhere((c) => c.id == updated.id);
     if (idx != -1) {
       creditCards[idx] = updated;
@@ -774,23 +726,36 @@ class NexoStore extends ChangeNotifier {
     }
   }
 
-  void deleteCreditCard(String cardId) {
+  Future<void> deleteCreditCard(String cardId) async {
     creditCards.removeWhere((c) => c.id == cardId);
     cardInstallments.removeWhere((i) => i.cardId == cardId);
     notifyListeners();
+    if (!offlineMode) {
+      await apiClient.delete('/cards/$cardId');
+    }
   }
 
-  void addCardPurchase({
+  Future<void> addCardPurchase({
     required String cardId,
     required String description,
     required String category,
     required int totalAmountCents,
     required int installments,
     required DateTime purchaseDate,
-  }) {
+  }) async {
+    if (!offlineMode) {
+      await apiClient.post('/cards/$cardId/purchases', {
+        'description': description,
+        'category': category,
+        'total_amount_cents': totalAmountCents,
+        'installments': installments,
+        'purchase_date': _isoDate(purchaseDate),
+      });
+      await loadAllFromBackend();
+      return;
+    }
     final card = creditCards.where((c) => c.id == cardId).firstOrNull;
     if (card == null || installments < 1) return;
-
     final purchaseId = 'pur_${DateTime.now().millisecondsSinceEpoch}';
     final baseInstallment = totalAmountCents ~/ installments;
     final remainder = totalAmountCents % installments;
@@ -816,7 +781,21 @@ class NexoStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateInstallment(String id, {required String description, required String category, required int amountCents}) {
+  Future<void> updateInstallment(
+    String id, {
+    required String description,
+    required String category,
+    required int amountCents,
+  }) async {
+    if (!offlineMode) {
+      await apiClient.put('/installments/$id', {
+        'description': description,
+        'category': category,
+        'amount_cents': amountCents,
+      });
+      await loadAllFromBackend();
+      return;
+    }
     final idx = cardInstallments.indexWhere((i) => i.id == id);
     if (idx != -1) {
       cardInstallments[idx]
@@ -827,19 +806,30 @@ class NexoStore extends ChangeNotifier {
     }
   }
 
-  void deleteInstallment(String id) {
+  Future<void> deleteInstallment(String id) async {
     cardInstallments.removeWhere((i) => i.id == id);
     notifyListeners();
+    if (!offlineMode) {
+      await apiClient.delete('/installments/$id');
+    }
   }
 
-  void deleteInvoice(String invoiceKey) {
+  Future<void> deleteInvoice(String invoiceKey) async {
     cardInstallments.removeWhere((i) => i.invoiceKey == invoiceKey);
     _paidInvoiceKeys.remove(invoiceKey);
     notifyListeners();
+    if (!offlineMode) {
+      await apiClient.delete('/invoices/$invoiceKey');
+    }
   }
 
-  void payInvoice(CreditInvoiceSummary invoice) {
+  Future<void> payInvoice(CreditInvoiceSummary invoice) async {
     if (_paidInvoiceKeys.contains(invoice.key)) return;
+    if (!offlineMode) {
+      await apiClient.post('/invoices/${invoice.key}/pay');
+      await loadAllFromBackend();
+      return;
+    }
     _paidInvoiceKeys.add(invoice.key);
     transactions.insert(
       0,
@@ -857,13 +847,41 @@ class NexoStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Unified Bills & Recurring CRUD
-  void addBillObligation(BillObligation obligation) {
+  // Bills
+  Future<void> addBillObligation(BillObligation obligation) async {
+    if (!offlineMode) {
+      await apiClient.post('/bills', {
+        'title': obligation.title,
+        'amount_cents': obligation.amountCents,
+        'due_date': _isoDate(obligation.dueDate),
+        'category': obligation.category,
+        'is_recurring': obligation.isRecurring,
+        'recurring_day': obligation.recurringDay,
+        'is_active': obligation.isActive,
+        'status': obligation.status.name,
+      });
+      await loadAllFromBackend();
+      return;
+    }
     billObligations.insert(0, obligation);
     notifyListeners();
   }
 
-  void updateBillObligation(BillObligation updated) {
+  Future<void> updateBillObligation(BillObligation updated) async {
+    if (!offlineMode) {
+      await apiClient.put('/bills/${updated.id}', {
+        'title': updated.title,
+        'amount_cents': updated.amountCents,
+        'due_date': _isoDate(updated.dueDate),
+        'category': updated.category,
+        'is_recurring': updated.isRecurring,
+        'recurring_day': updated.recurringDay,
+        'is_active': updated.isActive,
+        'status': updated.status.name,
+      });
+      await loadAllFromBackend();
+      return;
+    }
     final idx = billObligations.indexWhere((b) => b.id == updated.id);
     if (idx != -1) {
       billObligations[idx] = updated;
@@ -871,31 +889,40 @@ class NexoStore extends ChangeNotifier {
     }
   }
 
-  void toggleBillActive(String id, bool active) {
+  Future<void> toggleBillActive(String id, bool active) async {
     final idx = billObligations.indexWhere((b) => b.id == id);
     if (idx != -1) {
       billObligations[idx].isActive = active;
       notifyListeners();
     }
+    if (!offlineMode) {
+      await apiClient.patch('/bills/$id/toggle', {'is_active': active});
+    }
   }
 
-  void deleteBillObligation(String id) {
+  Future<void> deleteBillObligation(String id) async {
     billObligations.removeWhere((b) => b.id == id);
     notifyListeners();
+    if (!offlineMode) {
+      await apiClient.delete('/bills/$id');
+    }
   }
 
-  void payObligation(String billId) {
+  Future<void> payObligation(String billId) async {
+    if (!offlineMode) {
+      await apiClient.post('/bills/$billId/pay');
+      await loadAllFromBackend();
+      return;
+    }
     final idx = billObligations.indexWhere((b) => b.id == billId);
     if (idx == -1) return;
     final bill = billObligations[idx];
     if (bill.status == BillStatus.paid) return;
-
     final txId = 'tx_bill_${DateTime.now().millisecondsSinceEpoch}';
     bill
       ..status = BillStatus.paid
       ..paidAt = DateTime.now()
       ..linkedTransactionId = txId;
-
     transactions.insert(
       0,
       TransactionItem(
@@ -906,19 +933,40 @@ class NexoStore extends ChangeNotifier {
         type: TransactionType.expense,
         paymentMethod: 'Saldo Nexo',
         date: DateTime.now(),
-        notes: 'Pagamento de conta a pagar',
       ),
     );
     notifyListeners();
   }
 
-  // Agenda & Tasks CRUD
-  void addEvent(AgendaEvent event) {
+  // Agenda & Tasks
+  Future<void> addEvent(AgendaEvent event) async {
+    if (!offlineMode) {
+      await apiClient.post('/agenda/events', {
+        'title': event.title,
+        'date': _isoDate(event.date),
+        'time': event.time,
+        'description': event.description,
+        'recurrence': event.recurrence,
+      });
+      await loadAllFromBackend();
+      return;
+    }
     agendaEvents.add(event);
     notifyListeners();
   }
 
-  void updateEvent(AgendaEvent updated) {
+  Future<void> updateEvent(AgendaEvent updated) async {
+    if (!offlineMode) {
+      await apiClient.put('/agenda/events/${updated.id}', {
+        'title': updated.title,
+        'date': _isoDate(updated.date),
+        'time': updated.time,
+        'description': updated.description,
+        'recurrence': updated.recurrence,
+      });
+      await loadAllFromBackend();
+      return;
+    }
     final idx = agendaEvents.indexWhere((e) => e.id == updated.id);
     if (idx != -1) {
       agendaEvents[idx] = updated;
@@ -926,17 +974,43 @@ class NexoStore extends ChangeNotifier {
     }
   }
 
-  void deleteEvent(String id) {
+  Future<void> deleteEvent(String id) async {
     agendaEvents.removeWhere((e) => e.id == id);
     notifyListeners();
+    if (!offlineMode) {
+      await apiClient.delete('/agenda/events/$id');
+    }
   }
 
-  void addTask(TodoTask task) {
+  Future<void> addTask(TodoTask task) async {
+    if (!offlineMode) {
+      await apiClient.post('/tasks', {
+        'title': task.title,
+        'description': task.description,
+        'priority': task.priority,
+        'due_date': task.dueDate != null ? _isoDate(task.dueDate!) : null,
+        'notify_time': task.notifyTime,
+      });
+      await loadAllFromBackend();
+      return;
+    }
     tasks.insert(0, task);
     notifyListeners();
   }
 
-  void updateTask(TodoTask updated) {
+  Future<void> updateTask(TodoTask updated) async {
+    if (!offlineMode) {
+      await apiClient.put('/tasks/${updated.id}', {
+        'title': updated.title,
+        'description': updated.description,
+        'priority': updated.priority,
+        'due_date': updated.dueDate != null ? _isoDate(updated.dueDate!) : null,
+        'notify_time': updated.notifyTime,
+        'is_done': updated.isDone,
+      });
+      await loadAllFromBackend();
+      return;
+    }
     final idx = tasks.indexWhere((t) => t.id == updated.id);
     if (idx != -1) {
       tasks[idx] = updated;
@@ -944,23 +1018,37 @@ class NexoStore extends ChangeNotifier {
     }
   }
 
-  void toggleTask(String id, bool done) {
+  Future<void> toggleTask(String id, bool done) async {
     final idx = tasks.indexWhere((t) => t.id == id);
     if (idx != -1) {
       tasks[idx].isDone = done;
       notifyListeners();
     }
+    if (!offlineMode) {
+      await apiClient.patch('/tasks/$id/toggle', {'is_done': done});
+    }
   }
 
-  void deleteTask(String id) {
+  Future<void> deleteTask(String id) async {
     tasks.removeWhere((t) => t.id == id);
     notifyListeners();
+    if (!offlineMode) {
+      await apiClient.delete('/tasks/$id');
+    }
   }
 
-  void recordAssistantFeedback(AssistantFeedbackEntry entry) {
+  Future<void> recordAssistantFeedback(AssistantFeedbackEntry entry) async {
     if (!user.allowAssistantTrainingFeedback) return;
     assistantFeedbackLog.insert(0, entry);
     notifyListeners();
+    if (!offlineMode) {
+      await apiClient.post('/assistant/feedback', {
+        'original_text': entry.originalText,
+        'corrected_intent': entry.correctedIntent,
+        'corrected_category': entry.correctedCategory,
+        'corrected_amount_cents': entry.correctedAmountCents,
+      });
+    }
   }
 
   String exportBackupJson() {
@@ -976,14 +1064,18 @@ class NexoStore extends ChangeNotifier {
     });
   }
 
-  void clearAllRecords() {
+  Future<void> clearAllRecords() async {
     initialBalanceCents = 0;
     transactions.clear();
     cardInstallments.clear();
     billObligations.clear();
     agendaEvents.clear();
     tasks.clear();
+    _paidInvoiceKeys.clear();
     notifyListeners();
+    if (!offlineMode) {
+      await apiClient.delete('/me/data');
+    }
   }
 }
 

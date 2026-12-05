@@ -527,6 +527,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       side: BorderSide(color: AppColors.expense.withValues(alpha: 0.4), width: 1.2),
                     ),
                     onPressed: () {
+                      nexoStore.logout();
                       Navigator.of(context).pushAndRemoveUntil(
                         MaterialPageRoute(builder: (_) => const WelcomeScreen()),
                         (_) => false,

@@ -1,10 +1,10 @@
-.PHONY: up up-build down logs ps ml-local
+.PHONY: up up-build down logs ps backend-local
 
 up:
 	docker compose up -d
 
 up-build:
-	docker compose up -d --build
+	docker compose up -d --build --remove-orphans
 
 down:
 	docker compose down
@@ -15,5 +15,5 @@ logs:
 ps:
 	docker compose ps
 
-ml-local:
-	cd ml && uvicorn app.main:app --reload --port 8000
+backend-local:
+	cd backend && go run ./cmd/api
