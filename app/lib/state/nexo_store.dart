@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../services/api_client.dart';
@@ -305,7 +306,33 @@ class NexoStore extends ChangeNotifier {
     await loadAllFromBackend();
   }
 
+  Timer? _syncTimer;
+  bool _isSyncing = false;
+
+  void startRealtimeSync() {
+    if (offlineMode || apiClient.token == null) return;
+    _syncTimer ??= Timer.periodic(const Duration(seconds: 12), (_) => syncSilently());
+  }
+
+  void stopRealtimeSync() {
+    _syncTimer?.cancel();
+    _syncTimer = null;
+  }
+
+  Future<void> syncSilently() async {
+    if (offlineMode || apiClient.token == null || _isSyncing) return;
+    _isSyncing = true;
+    try {
+      await loadAllFromBackend(silent: true);
+    } catch (_) {
+      // Ignore transient network errors during background sync.
+    } finally {
+      _isSyncing = false;
+    }
+  }
+
   void logout() {
+    stopRealtimeSync();
     apiClient.token = null;
     initialBalanceCents = 0;
     categories.clear();
@@ -319,10 +346,12 @@ class NexoStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> loadAllFromBackend() async {
+  Future<void> loadAllFromBackend({bool silent = false}) async {
     if (offlineMode || apiClient.token == null) return;
-    isLoading = true;
-    notifyListeners();
+    if (!silent) {
+      isLoading = true;
+      notifyListeners();
+    }
 
     try {
       final data = await apiClient.get('/bootstrap') as Map<String, dynamic>;
@@ -459,7 +488,7 @@ class NexoStore extends ChangeNotifier {
                   .toList(),
             )));
     } finally {
-      isLoading = false;
+      if (!silent) isLoading = false;
       notifyListeners();
     }
   }
