@@ -1,10 +1,10 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
 
-/// Wraps any item so pressing and holding (~2s) on Android touch or Windows mouse
+/// Wraps any item so long-pressing on Android touch or Windows mouse
 /// (or right-clicking on Windows) opens a clean Edit / Delete menu.
-class HoldActionMenu extends StatefulWidget {
+class HoldActionMenu extends StatelessWidget {
   final Widget child;
   final String title;
   final VoidCallback? onTap;
@@ -20,33 +20,9 @@ class HoldActionMenu extends StatefulWidget {
     this.onDelete,
   });
 
-  @override
-  State<HoldActionMenu> createState() => _HoldActionMenuState();
-}
-
-class _HoldActionMenuState extends State<HoldActionMenu> {
-  Timer? _holdTimer;
-  bool _holding = false;
-
-  void _startHold() {
-    _holdTimer?.cancel();
-    setState(() => _holding = true);
-    _holdTimer = Timer(const Duration(milliseconds: 1800), () {
-      if (!mounted) return;
-      setState(() => _holding = false);
-      _openMenu();
-    });
-  }
-
-  void _cancelHold() {
-    _holdTimer?.cancel();
-    if (_holding && mounted) {
-      setState(() => _holding = false);
-    }
-  }
-
-  void _openMenu() {
-    if (widget.onEdit == null && widget.onDelete == null) return;
+  void _openMenu(BuildContext context) {
+    if (onEdit == null && onDelete == null) return;
+    HapticFeedback.mediumImpact();
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -64,23 +40,23 @@ class _HoldActionMenuState extends State<HoldActionMenu> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    widget.title,
+                    title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 12),
-                  if (widget.onEdit != null)
+                  if (onEdit != null)
                     ListTile(
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       leading: const Icon(Icons.edit_outlined, color: AppColors.primary),
                       title: const Text('Editar', style: TextStyle(fontWeight: FontWeight.w600)),
                       onTap: () {
                         Navigator.pop(ctx);
-                        widget.onEdit!();
+                        onEdit!();
                       },
                     ),
-                  if (widget.onDelete != null)
+                  if (onDelete != null)
                     ListTile(
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       leading: const Icon(Icons.delete_outline_rounded, color: AppColors.expense),
@@ -90,7 +66,7 @@ class _HoldActionMenuState extends State<HoldActionMenu> {
                       ),
                       onTap: () {
                         Navigator.pop(ctx);
-                        widget.onDelete!();
+                        onDelete!();
                       },
                     ),
                 ],
@@ -103,25 +79,13 @@ class _HoldActionMenuState extends State<HoldActionMenu> {
   }
 
   @override
-  void dispose() {
-    _holdTimer?.cancel();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: widget.onTap,
-      onTapDown: (_) => _startHold(),
-      onTapUp: (_) => _cancelHold(),
-      onTapCancel: _cancelHold,
-      onSecondaryTapUp: (_) => _openMenu(),
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 150),
-        opacity: _holding ? 0.65 : 1.0,
-        child: widget.child,
-      ),
+      onTap: onTap,
+      onLongPress: () => _openMenu(context),
+      onSecondaryTapUp: (_) => _openMenu(context),
+      child: child,
     );
   }
 }

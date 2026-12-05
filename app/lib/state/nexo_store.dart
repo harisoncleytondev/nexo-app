@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/api_client.dart';
 
 enum TransactionType { income, expense, invoicePayment }
@@ -287,12 +290,52 @@ class NexoStore extends ChangeNotifier {
 
   // ==================== AUTH & HYDRATION ====================
 
+  static const MethodChannel _storageChannel = MethodChannel('nexo/storage');
+
+  Future<void> _persistToken(String? token) async {
+    if (kIsWeb || (!Platform.isWindows && !Platform.isAndroid)) return;
+    try {
+      if (token == null || token.isEmpty) {
+        await _storageChannel.invokeMethod('clearToken');
+      } else {
+        await _storageChannel.invokeMethod('saveToken', {'token': token});
+      }
+    } catch (_) {
+      // Ignore in test environments without native channel.
+    }
+  }
+
+  Future<bool> restoreSession() async {
+    if (offlineMode || kIsWeb || (!Platform.isWindows && !Platform.isAndroid)) {
+      return false;
+    }
+    try {
+      final savedToken = await _storageChannel.invokeMethod<String>('getToken');
+      if (savedToken == null || savedToken.isEmpty) return false;
+      apiClient.token = savedToken;
+      await loadAllFromBackend();
+      return true;
+    } on ApiException catch (e) {
+      if (e.statusCode == 401) {
+        logout();
+      } else {
+        apiClient.token = null;
+      }
+      return false;
+    } catch (_) {
+      apiClient.token = null;
+      return false;
+    }
+  }
+
   Future<void> authenticateLogin(String email, String password) async {
     final res = await apiClient.post('/auth/login', {
       'email': email,
       'password': password,
     }) as Map<String, dynamic>;
-    apiClient.token = res['token'] as String;
+    final token = res['token'] as String;
+    apiClient.token = token;
+    await _persistToken(token);
     await loadAllFromBackend();
   }
 
@@ -302,7 +345,9 @@ class NexoStore extends ChangeNotifier {
       'email': email,
       'password': password,
     }) as Map<String, dynamic>;
-    apiClient.token = res['token'] as String;
+    final token = res['token'] as String;
+    apiClient.token = token;
+    await _persistToken(token);
     await loadAllFromBackend();
   }
 
@@ -334,6 +379,7 @@ class NexoStore extends ChangeNotifier {
   void logout() {
     stopRealtimeSync();
     apiClient.token = null;
+    _persistToken(null);
     initialBalanceCents = 0;
     categories.clear();
     creditCards.clear();
@@ -643,6 +689,7 @@ class NexoStore extends ChangeNotifier {
       final newToken = res['token'] as String?;
       if (newToken != null && newToken.isNotEmpty) {
         apiClient.token = newToken;
+        await _persistToken(newToken);
       }
     } catch (_) {
       // Keep current token if refresh fails transiently; loadAllFromBackend will surface auth errors if expired.

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'screens/home_shell.dart';
 import 'screens/welcome_screen.dart';
 import 'services/notification_service.dart';
 import 'state/nexo_store.dart';
@@ -7,11 +8,14 @@ import 'theme/app_theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await NotificationService.init();
-  runApp(const NexoApp());
+  final hasSession = await nexoStore.restoreSession();
+  runApp(NexoApp(initialAuthenticated: hasSession));
 }
 
 class NexoApp extends StatelessWidget {
-  const NexoApp({super.key});
+  final bool initialAuthenticated;
+
+  const NexoApp({super.key, this.initialAuthenticated = false});
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +28,7 @@ class NexoApp extends StatelessWidget {
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           themeMode: nexoStore.themeMode,
-          home: const WelcomeScreen(),
+          home: initialAuthenticated ? const HomeShell() : const WelcomeScreen(),
         );
       },
     );

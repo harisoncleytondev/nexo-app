@@ -33,6 +33,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> notification_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> files_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> storage_channel_;
   bool tray_icon_added_ = false;
 };
 
