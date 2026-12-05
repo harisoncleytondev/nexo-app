@@ -98,26 +98,26 @@ class NotificationReceiver : BroadcastReceiver() {
         }
 
         fun scheduleAlarm(context: Context, id: Int, triggerAtMillis: Long, title: String, body: String) {
+            val appCtx = context.applicationContext
             val now = System.currentTimeMillis()
-            if (triggerAtMillis <= now + 500L) {
-                showNotification(context, id, title, body)
+            if (triggerAtMillis <= now) {
                 return
             }
 
-            persistAlarm(context, id, triggerAtMillis, title, body)
+            persistAlarm(appCtx, id, triggerAtMillis, title, body)
 
-            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val intent = Intent(context, NotificationReceiver::class.java).apply {
+            val alarmManager = appCtx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = Intent(appCtx, NotificationReceiver::class.java).apply {
                 putExtra("id", id)
                 putExtra("title", title)
                 putExtra("body", body)
             }
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
-            val pendingIntent = PendingIntent.getBroadcast(context, id, intent, flags)
+            val pendingIntent = PendingIntent.getBroadcast(appCtx, id, intent, flags)
 
-            val showIntent = Intent(context, MainActivity::class.java)
-            val showPendingIntent = PendingIntent.getActivity(context, id, showIntent, flags)
+            val showIntent = Intent(appCtx, MainActivity::class.java)
+            val showPendingIntent = PendingIntent.getActivity(appCtx, id, showIntent, flags)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 val alarmClockInfo = AlarmManager.AlarmClockInfo(triggerAtMillis, showPendingIntent)

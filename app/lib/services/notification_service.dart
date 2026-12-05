@@ -9,6 +9,8 @@ class NotificationService {
   static bool _initialized = false;
   static Timer? _nextTimer;
   static final Set<String> _dispatchedKeys = <String>{};
+  static String _lastAndroidScheduleSignature = '';
+  static bool _androidRescheduling = false;
 
   static Future<void> init() async {
     if (_initialized || kIsWeb) return;
@@ -25,17 +27,32 @@ class NotificationService {
     _nextTimer = null;
 
     if (Platform.isAndroid) {
-      _channel.invokeMethod('cancelAllNotifications');
-      if (!nexoStore.notificationPrefs.enabled) return;
-      final upcoming = _collectUpcomingNotifications(DateTime.now());
-      for (final item in upcoming.take(20)) {
-        _channel.invokeMethod('scheduleNotification', {
-          'id': item.key.hashCode & 0x7FFFFFFF,
-          'triggerAtMillis': item.when.millisecondsSinceEpoch,
-          'title': item.title,
-          'body': item.body,
-        });
-      }
+      final now = DateTime.now();
+      final upcoming = nexoStore.notificationPrefs.enabled
+          ? _collectUpcomingNotifications(now).where((item) => item.when.isAfter(now)).take(20).toList()
+          : <({String key, DateTime when, String title, String body})>[];
+
+      final sig = upcoming
+          .map((e) => '${e.key}@${e.when.millisecondsSinceEpoch}:${e.title}:${e.body}')
+          .join('|');
+      if (sig == _lastAndroidScheduleSignature || _androidRescheduling) return;
+      _lastAndroidScheduleSignature = sig;
+      _androidRescheduling = true;
+      () async {
+        try {
+          await _channel.invokeMethod('cancelAllNotifications');
+          for (final item in upcoming) {
+            await _channel.invokeMethod('scheduleNotification', {
+              'id': item.key.hashCode & 0x7FFFFFFF,
+              'triggerAtMillis': item.when.millisecondsSinceEpoch,
+              'title': item.title,
+              'body': item.body,
+            });
+          }
+        } finally {
+          _androidRescheduling = false;
+        }
+      }();
       return;
     }
 
@@ -157,10 +174,10 @@ class NotificationService {
         final dt = parseDateAndTime(today, defaultMorning);
         if (dt == null) continue;
         final key = 'bill_overdue_${bill.id}_${today.year}-${today.month}-${today.day}';
-        if (!_dispatchedKeys.contains(key)) {
+        if (!_dispatchedKeys.contains(key) && dt.isAfter(now)) {
           results.add((
             key: key,
-            when: dt.isBefore(now) ? now : dt,
+            when: dt,
             title: 'Nexo • Conta atrasada',
             body: bill.title,
           ));
