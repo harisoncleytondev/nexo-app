@@ -75,15 +75,18 @@ func main() {
 		protected := api.Group("")
 		protected.Use(middleware.AuthRequired(cfg.JWTSecret))
 		{
+			protected.POST("/auth/refresh", authHandler.RefreshToken)
 			protected.GET("/bootstrap", authHandler.Bootstrap)
 			protected.GET("/me", authHandler.Me)
 			protected.PUT("/me", authHandler.UpdateProfile)
 			protected.PUT("/me/balance", authHandler.UpdateInitialBalance)
+			protected.PUT("/me/theme", authHandler.UpdateTheme)
 			protected.PUT("/me/notifications", authHandler.UpdateNotifications)
 			protected.DELETE("/me/data", authHandler.ClearAllData)
 
 			protected.GET("/categories", txHandler.ListCategories)
 			protected.POST("/categories", txHandler.CreateCategory)
+			protected.DELETE("/categories/:id", txHandler.DeleteCategory)
 
 			protected.GET("/transactions", txHandler.List)
 			protected.POST("/transactions", txHandler.Create)

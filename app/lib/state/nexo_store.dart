@@ -337,6 +337,11 @@ class NexoStore extends ChangeNotifier {
         allowAssistantTrainingFeedback: (u['allow_ai_feedback'] as bool?) ?? true,
       );
       initialBalanceCents = (u['initial_balance_cents'] as num).toInt();
+      themeMode = switch (u['theme_mode'] as String?) {
+        'dark' => ThemeMode.dark,
+        'system' => ThemeMode.system,
+        _ => ThemeMode.light,
+      };
 
       notificationPrefs = NotificationPreferences(
         enabled: (np['enabled'] as bool?) ?? true,
@@ -589,9 +594,31 @@ class NexoStore extends ChangeNotifier {
   String _isoDate(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  void setThemeMode(ThemeMode mode) {
+  Future<void> setThemeMode(ThemeMode mode) async {
     themeMode = mode;
     notifyListeners();
+    if (!offlineMode && apiClient.token != null) {
+      final raw = switch (mode) {
+        ThemeMode.dark => 'dark',
+        ThemeMode.system => 'system',
+        ThemeMode.light => 'light',
+      };
+      await apiClient.put('/me/theme', {'theme_mode': raw});
+    }
+  }
+
+  Future<void> refreshSessionAndData() async {
+    if (offlineMode || apiClient.token == null) return;
+    try {
+      final res = await apiClient.post('/auth/refresh') as Map<String, dynamic>;
+      final newToken = res['token'] as String?;
+      if (newToken != null && newToken.isNotEmpty) {
+        apiClient.token = newToken;
+      }
+    } catch (_) {
+      // Keep current token if refresh fails transiently; loadAllFromBackend will surface auth errors if expired.
+    }
+    await loadAllFromBackend();
   }
 
   Future<void> setInitialBalanceCents(int cents) async {
@@ -649,6 +676,14 @@ class NexoStore extends ChangeNotifier {
       return;
     }
     categories.add(item);
+    notifyListeners();
+  }
+
+  Future<void> deleteCategory(String id) async {
+    if (!offlineMode) {
+      await apiClient.delete('/categories/$id');
+    }
+    categories.removeWhere((c) => c.id == id);
     notifyListeners();
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../state/nexo_store.dart';
 import '../theme/app_theme.dart';
 import 'agenda_tasks_screen.dart';
 import 'assistant_screen.dart';
@@ -20,6 +21,30 @@ class _HomeShellState extends State<HomeShell> {
   int _currentIndex = 0;
   bool _sidebarExpanded = true;
   bool _sidebarHidden = false;
+  bool _refreshing = false;
+
+  Future<void> _handleRefresh() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    try {
+      await nexoStore.refreshSessionAndData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 2),
+          content: Text('Dados sincronizados com sucesso.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Falha ao atualizar: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
 
   void _navigateToTab(int idx) {
     setState(() => _currentIndex = idx);
@@ -183,6 +208,18 @@ class _HomeShellState extends State<HomeShell> {
                                 ),
                               IconButton(
                                 visualDensity: VisualDensity.compact,
+                                tooltip: 'Atualizar dados',
+                                icon: _refreshing
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.refresh_rounded, size: 19, color: AppColors.textSecondary),
+                                onPressed: _handleRefresh,
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
                                 tooltip: 'Ocultar menu',
                                 icon: const Icon(Icons.view_sidebar_outlined, size: 19, color: AppColors.textSecondary),
                                 onPressed: () => setState(() => _sidebarHidden = true),
@@ -202,10 +239,26 @@ class _HomeShellState extends State<HomeShell> {
                 ),
                 alignment: Alignment.topCenter,
                 padding: const EdgeInsets.only(top: 16),
-                child: IconButton(
-                  tooltip: 'Mostrar menu',
-                  icon: const Icon(Icons.menu_rounded, color: AppColors.primary),
-                  onPressed: () => setState(() => _sidebarHidden = false),
+                child: Column(
+                  children: [
+                    IconButton(
+                      tooltip: 'Mostrar menu',
+                      icon: const Icon(Icons.menu_rounded, color: AppColors.primary),
+                      onPressed: () => setState(() => _sidebarHidden = false),
+                    ),
+                    const SizedBox(height: 8),
+                    IconButton(
+                      tooltip: 'Atualizar dados',
+                      icon: _refreshing
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded, color: AppColors.textSecondary),
+                      onPressed: _handleRefresh,
+                    ),
+                  ],
                 ),
               ),
             Expanded(
@@ -286,6 +339,14 @@ class _HomeShellState extends State<HomeShell> {
                 onTap: () {
                   Navigator.pop(ctx);
                   setState(() => _currentIndex = 6);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.refresh_rounded, color: AppColors.primary),
+                title: const Text('Atualizar dados'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _handleRefresh();
                 },
               ),
               ListTile(

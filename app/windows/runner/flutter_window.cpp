@@ -1,10 +1,13 @@
 #include "flutter_window.h"
 
+#include <commdlg.h>
 #include <shellapi.h>
 #include <windows.h>
 
+#include <fstream>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
@@ -18,6 +21,59 @@ std::wstring Utf8ToWide(const std::string& str) {
   std::wstring out(len - 1, L'\0');
   MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, &out[0], len);
   return out;
+}
+
+std::string WideToUtf8(const std::wstring& wstr) {
+  if (wstr.empty()) return "";
+  int len = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, nullptr, 0, nullptr, nullptr);
+  if (len <= 0) return "";
+  std::string out(len - 1, '\0');
+  WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, &out[0], len, nullptr, nullptr);
+  return out;
+}
+
+std::optional<std::string> ShowSaveFileDialog(HWND hwnd,
+                                              const std::string& file_name,
+                                              const std::vector<uint8_t>& bytes) {
+  wchar_t file_buf[MAX_PATH] = {};
+  std::wstring wide_name = Utf8ToWide(file_name);
+  wcsncpy_s(file_buf, wide_name.c_str(), _TRUNCATE);
+
+  const wchar_t* filter = L"Todos os arquivos (*.*)\0*.*\0";
+  const wchar_t* def_ext = nullptr;
+  if (file_name.size() >= 4 && file_name.substr(file_name.size() - 4) == ".pdf") {
+    filter = L"Documento PDF (*.pdf)\0*.pdf\0Todos os arquivos (*.*)\0*.*\0";
+    def_ext = L"pdf";
+  } else if (file_name.size() >= 5 && file_name.substr(file_name.size() - 5) == ".xlsx") {
+    filter = L"Planilha Excel (*.xlsx)\0*.xlsx\0Todos os arquivos (*.*)\0*.*\0";
+    def_ext = L"xlsx";
+  } else if (file_name.size() >= 4 && file_name.substr(file_name.size() - 4) == ".csv") {
+    filter = L"Arquivo CSV (*.csv)\0*.csv\0Todos os arquivos (*.*)\0*.*\0";
+    def_ext = L"csv";
+  }
+
+  OPENFILENAMEW ofn = {};
+  ofn.lStructSize = sizeof(OPENFILENAMEW);
+  ofn.hwndOwner = hwnd;
+  ofn.lpstrFilter = filter;
+  ofn.lpstrFile = file_buf;
+  ofn.nMaxFile = MAX_PATH;
+  ofn.lpstrDefExt = def_ext;
+  ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+
+  if (!GetSaveFileNameW(&ofn)) {
+    return std::nullopt;
+  }
+
+  std::ofstream ofs(file_buf, std::ios::binary | std::ios::trunc);
+  if (!ofs.is_open()) {
+    return std::nullopt;
+  }
+  if (!bytes.empty()) {
+    ofs.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+  }
+  ofs.close();
+  return WideToUtf8(file_buf);
 }
 
 void ShowNativeWindowsNotification(HWND hwnd, bool* tray_added,
@@ -96,6 +152,42 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  files_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "nexo/files",
+          &flutter::StandardMethodCodec::GetInstance());
+
+  files_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        if (call.method_name() == "saveFile") {
+          std::string file_name = "nexo_export";
+          std::vector<uint8_t> bytes;
+          if (const auto* args = std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto n_it = args->find(flutter::EncodableValue("fileName"));
+            if (n_it != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&n_it->second)) {
+                file_name = *s;
+              }
+            }
+            auto b_it = args->find(flutter::EncodableValue("bytes"));
+            if (b_it != args->end()) {
+              if (const auto* v = std::get_if<std::vector<uint8_t>>(&b_it->second)) {
+                bytes = *v;
+              }
+            }
+          }
+          auto saved_path = ShowSaveFileDialog(GetHandle(), file_name, bytes);
+          if (saved_path.has_value()) {
+            result->Success(flutter::EncodableValue(*saved_path));
+          } else {
+            result->Success(flutter::EncodableValue());
+          }
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -117,6 +209,7 @@ void FlutterWindow::OnDestroy() {
     tray_icon_added_ = false;
   }
   notification_channel_.reset();
+  files_channel_.reset();
 
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

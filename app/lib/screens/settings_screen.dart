@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../services/notification_service.dart';
 import '../services/report_export_service.dart';
 import '../state/nexo_store.dart';
 import '../theme/app_theme.dart';
@@ -86,6 +85,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _openCategoriesSheet() {
     final catCtrl = TextEditingController();
     bool isIncomeCat = false;
+    int selectedColor = 0xFF6D38E8;
+    const palette = [
+      0xFF6D38E8,
+      0xFF0EA5E9,
+      0xFF10B981,
+      0xFFEF4444,
+      0xFFF59E0B,
+      0xFFEC4899,
+      0xFF14B8A6,
+      0xFF6366F1,
+      0xFF64748B,
+    ];
 
     showModalBottomSheet(
       context: context,
@@ -95,50 +106,119 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (ctx, setModalState) => Center(
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
+            constraints: const BoxConstraints(maxWidth: 520, maxHeight: 620),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(28, 28, 28, MediaQuery.of(ctx).viewInsets.bottom + 28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text('Categorias personalizadas', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: catCtrl,
-                          decoration: const InputDecoration(labelText: 'Nova categoria'),
+              padding: EdgeInsets.fromLTRB(24, 22, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+              child: ListenableBuilder(
+                listenable: nexoStore,
+                builder: (context, _) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Categorias personalizadas',
+                          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
                         ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => Navigator.pop(ctx),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: catCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Nome da categoria',
+                        hintText: 'Ex: Mercado, Investimentos...',
                       ),
-                      const SizedBox(width: 12),
-                      DropdownButton<bool>(
-                        value: isIncomeCat,
-                        items: const [
-                          DropdownMenuItem(value: false, child: Text('Despesa')),
-                          DropdownMenuItem(value: true, child: Text('Receita')),
-                        ],
-                        onChanged: (v) => setModalState(() => isIncomeCat = v ?? false),
+                    ),
+                    const SizedBox(height: 12),
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Despesa'), icon: Icon(Icons.arrow_downward_rounded, size: 16)),
+                        ButtonSegment(value: true, label: Text('Receita'), icon: Icon(Icons.arrow_upward_rounded, size: 16)),
+                      ],
+                      selected: {isIncomeCat},
+                      onSelectionChanged: (s) => setModalState(() => isIncomeCat = s.first),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: palette.map((c) {
+                        final active = c == selectedColor;
+                        return GestureDetector(
+                          onTap: () => setModalState(() => selectedColor = c),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: Color(c),
+                              shape: BoxShape.circle,
+                              border: active ? Border.all(color: Theme.of(ctx).colorScheme.onSurface, width: 2.5) : null,
+                            ),
+                            child: active ? const Icon(Icons.check, size: 15, color: Colors.white) : null,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
+                    ElevatedButton.icon(
+                      onPressed: () async {
+                        final name = catCtrl.text.trim();
+                        if (name.isEmpty) return;
+                        await nexoStore.addCategory(CategoryItem(
+                          id: 'cat_${DateTime.now().millisecondsSinceEpoch}',
+                          name: name,
+                          isIncome: isIncomeCat,
+                          colorValue: selectedColor,
+                        ));
+                        catCtrl.clear();
+                      },
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Adicionar categoria'),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Categorias cadastradas',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 8),
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: nexoStore.categories.length,
+                        separatorBuilder: (_, __) => Divider(height: 1, color: Theme.of(ctx).dividerColor),
+                        itemBuilder: (_, idx) {
+                          final cat = nexoStore.categories[idx];
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(
+                              radius: 10,
+                              backgroundColor: Color(cat.colorValue),
+                            ),
+                            title: Text(cat.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                            subtitle: Text(
+                              cat.isIncome ? 'Receita' : 'Despesa',
+                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                            ),
+                            trailing: IconButton(
+                              tooltip: 'Excluir categoria',
+                              icon: const Icon(Icons.delete_outline_rounded, size: 19, color: AppColors.expense),
+                              onPressed: () => nexoStore.deleteCategory(cat.id),
+                            ),
+                          );
+                        },
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () {
-                      final name = catCtrl.text.trim();
-                      if (name.isEmpty) return;
-                      nexoStore.addCategory(CategoryItem(
-                        id: 'cat_${DateTime.now().millisecondsSinceEpoch}',
-                        name: name,
-                        isIncome: isIncomeCat,
-                        colorValue: 0xFF6D38E8,
-                      ));
-                      Navigator.pop(ctx);
-                    },
-                    child: const Text('Adicionar categoria'),
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -208,41 +288,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
+                    title: const Text('Avisar no dia do vencimento'),
+                    value: notifyDue,
+                    onChanged: (v) => setModalState(() => notifyDue = v),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
                     title: const Text('Avisar contas atrasadas'),
                     value: notifyOverdue,
                     onChanged: (v) => setModalState(() => notifyOverdue = v),
                   ),
                   const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () {
-                            NotificationService.showNativeNotification(
-                              title: 'Nexo ($morningTime)',
-                              body: 'Notificação de teste enviada com som!',
-                            );
-                          },
-                          child: const Text('Testar alerta'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () {
-                            nexoStore.updateNotificationPreferences(NotificationPreferences(
-                              enabled: enabled,
-                              defaultMorningTime: morningTime,
-                              daysBeforeDue: daysBefore,
-                              notifyOnDueDate: notifyDue,
-                              notifyOverdue: notifyOverdue,
-                            ));
-                            Navigator.pop(ctx);
-                          },
-                          child: const Text('Salvar'),
-                        ),
-                      ),
-                    ],
+                  ElevatedButton(
+                    onPressed: () {
+                      nexoStore.updateNotificationPreferences(NotificationPreferences(
+                        enabled: enabled,
+                        defaultMorningTime: morningTime,
+                        daysBeforeDue: daysBefore,
+                        notifyOnDueDate: notifyDue,
+                        notifyOverdue: notifyOverdue,
+                      ));
+                      Navigator.pop(ctx);
+                    },
+                    child: const Text('Salvar'),
                   ),
                 ],
               ),
@@ -355,12 +423,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _notifySavedFile(String path) {
-    if (!mounted) return;
+  void _notifySavedFile(String? path) {
+    if (!mounted || path == null) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        content: const Text('Arquivo salvo na pasta Downloads'),
+        content: const Text('Arquivo salvo com sucesso'),
         action: (!kIsWeb && Platform.isWindows)
             ? SnackBarAction(
                 label: 'Abrir pasta',
@@ -443,7 +511,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
         };
 
         return Scaffold(
-          appBar: AppBar(title: const Text('Configurações')),
+          appBar: AppBar(
+            title: const Text('Configurações'),
+            actions: [
+              IconButton(
+                tooltip: 'Sincronizar dados',
+                icon: const Icon(Icons.refresh_rounded),
+                onPressed: () async {
+                  await nexoStore.refreshSessionAndData();
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Preferências e dados sincronizados.')),
+                  );
+                },
+              ),
+            ],
+          ),
           body: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(

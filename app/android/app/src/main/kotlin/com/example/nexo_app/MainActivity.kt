@@ -1,5 +1,6 @@
 package com.example.nexo_app
 
+import android.app.Activity
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -11,6 +12,10 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val channelName = "nexo/notifications"
+    private val filesChannelName = "nexo/files"
+    private val saveFileRequestCode = 9042
+    private var pendingSaveResult: MethodChannel.Result? = null
+    private var pendingSaveBytes: ByteArray? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -31,6 +36,48 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, filesChannelName).setMethodCallHandler { call, result ->
+            if (call.method == "saveFile") {
+                val fileName = call.argument<String>("fileName") ?: "nexo_export"
+                val mimeType = call.argument<String>("mimeType") ?: "application/octet-stream"
+                val bytes = call.argument<ByteArray>("bytes") ?: ByteArray(0)
+                pendingSaveResult?.error("CANCELLED", "Another save operation started", null)
+                pendingSaveResult = result
+                pendingSaveBytes = bytes
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = mimeType
+                    putExtra(Intent.EXTRA_TITLE, fileName)
+                }
+                startActivityForResult(intent, saveFileRequestCode)
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == saveFileRequestCode) {
+            val result = pendingSaveResult
+            val bytes = pendingSaveBytes
+            pendingSaveResult = null
+            pendingSaveBytes = null
+            if (resultCode == Activity.RESULT_OK && data?.data != null && bytes != null) {
+                try {
+                    contentResolver.openOutputStream(data.data!!)?.use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    }
+                    result?.success(data.data.toString())
+                } catch (e: Exception) {
+                    result?.error("WRITE_FAILED", e.message, null)
+                }
+            } else {
+                result?.success(null)
             }
         }
     }

@@ -142,16 +142,60 @@ class NotificationService {
       }
     }
 
-    // 3. Pending / Overdue Bills
+    // 3. Pending / Overdue Bills (advance notice, due date, and overdue rules)
+    final prefs = nexoStore.notificationPrefs;
+    final today = DateTime(now.year, now.month, now.day);
     for (final bill in nexoStore.billObligations.where((b) =>
         b.isActive && b.status != BillStatus.paid && b.status != BillStatus.canceled)) {
-      final base = bill.dueDate.subtract(Duration(days: nexoStore.notificationPrefs.daysBeforeDue));
-      final targetDate = base.isBefore(now) ? now : base;
-      final dt = parseDateAndTime(targetDate, defaultMorning);
-      if (dt == null) continue;
-      final key = 'bill_${bill.id}_${dt.year}-${dt.month}-${dt.day}';
-      if (!_dispatchedKeys.contains(key) && dt.isAfter(now.subtract(const Duration(minutes: 1)))) {
-        results.add((key: key, when: dt, title: 'Nexo • Conta a Pagar', body: bill.title));
+      final dueDay = DateTime(bill.dueDate.year, bill.dueDate.month, bill.dueDate.day);
+
+      if (dueDay.isBefore(today)) {
+        if (!prefs.notifyOverdue) continue;
+        final dt = parseDateAndTime(today, defaultMorning);
+        if (dt == null) continue;
+        final key = 'bill_overdue_${bill.id}_${today.year}-${today.month}-${today.day}';
+        if (!_dispatchedKeys.contains(key)) {
+          results.add((
+            key: key,
+            when: dt.isBefore(now) ? now : dt,
+            title: 'Nexo • Conta atrasada',
+            body: bill.title,
+          ));
+        }
+        continue;
+      }
+
+      if (prefs.daysBeforeDue > 0) {
+        final advanceDay = dueDay.subtract(Duration(days: prefs.daysBeforeDue));
+        if (!advanceDay.isBefore(today)) {
+          final dt = parseDateAndTime(advanceDay, defaultMorning);
+          if (dt != null) {
+            final key = 'bill_advance_${bill.id}_${advanceDay.year}-${advanceDay.month}-${advanceDay.day}';
+            if (!_dispatchedKeys.contains(key) && dt.isAfter(now.subtract(const Duration(minutes: 1)))) {
+              results.add((
+                key: key,
+                when: dt,
+                title: 'Nexo • Lembrete de vencimento',
+                body: '${bill.title} vence em ${prefs.daysBeforeDue} dia(s)',
+              ));
+            }
+          }
+        }
+      }
+
+      if (prefs.notifyOnDueDate) {
+        final dt = parseDateAndTime(dueDay, defaultMorning);
+        if (dt != null) {
+          final key = 'bill_due_${bill.id}_${dueDay.year}-${dueDay.month}-${dueDay.day}';
+          if (!_dispatchedKeys.contains(key) && dt.isAfter(now.subtract(const Duration(minutes: 1)))) {
+            results.add((
+              key: key,
+              when: dt,
+              title: 'Nexo • Vence hoje',
+              body: bill.title,
+            ));
+          }
+        }
       }
     }
 

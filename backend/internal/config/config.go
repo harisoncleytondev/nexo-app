@@ -28,7 +28,7 @@ func Load() Config {
 		secret = "nexo-local-dev-secret-change-in-production"
 	}
 
-	maxUsers := 2
+	maxUsers := 5
 	if raw := os.Getenv("MAX_REGISTERED_USERS"); raw != "" {
 		if v, err := strconv.Atoi(raw); err == nil && v > 0 {
 			maxUsers = v

@@ -1,21 +1,31 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:excel/excel.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../state/nexo_store.dart';
 import '../utils/formatters.dart';
 
 class ReportExportService {
-  static Directory _resolveExportDirectory() {
-    if (!kIsWeb && Platform.isWindows) {
-      final profile = Platform.environment['USERPROFILE'];
-      if (profile != null && profile.isNotEmpty) {
-        final downloads = Directory('$profile\\Downloads');
-        if (downloads.existsSync()) return downloads;
-      }
+  static const MethodChannel _filesChannel = MethodChannel('nexo/files');
+
+  static Future<String?> _saveWithPicker({
+    required String fileName,
+    required String mimeType,
+    required Uint8List bytes,
+  }) async {
+    if (!kIsWeb && (Platform.isWindows || Platform.isAndroid)) {
+      return await _filesChannel.invokeMethod<String>('saveFile', {
+        'fileName': fileName,
+        'mimeType': mimeType,
+        'bytes': bytes,
+      });
     }
-    return Directory.systemTemp;
+    final file = File('${Directory.systemTemp.path}${Platform.pathSeparator}$fileName');
+    await file.writeAsBytes(bytes, flush: true);
+    return file.path;
   }
 
   static String _safeSlug(String text) {
@@ -25,16 +35,14 @@ class ReportExportService {
         .replaceAll(RegExp(r'^_+|_+$'), '');
   }
 
-  static Future<String> exportCsv({
+  static Future<String?> exportCsv({
     required String periodLabel,
     required List<TransactionItem> transactions,
     required Map<String, double> categoryBreakdown,
     required double totalIncome,
     required double totalExpense,
   }) async {
-    final dir = _resolveExportDirectory();
     final fileName = 'nexo_relatorio_${_safeSlug(periodLabel)}.csv';
-    final file = File('${dir.path}${Platform.pathSeparator}$fileName');
 
     final buffer = StringBuffer();
     // UTF-8 BOM so Excel opens accents cleanly
@@ -59,20 +67,22 @@ class ReportExportService {
       );
     }
 
-    await file.writeAsString(buffer.toString(), flush: true);
-    return file.path;
+    final bytes = Uint8List.fromList(utf8.encode(buffer.toString()));
+    return _saveWithPicker(
+      fileName: fileName,
+      mimeType: 'text/csv',
+      bytes: bytes,
+    );
   }
 
-  static Future<String> exportXlsx({
+  static Future<String?> exportXlsx({
     required String periodLabel,
     required List<TransactionItem> transactions,
     required Map<String, double> categoryBreakdown,
     required double totalIncome,
     required double totalExpense,
   }) async {
-    final dir = _resolveExportDirectory();
     final fileName = 'nexo_relatorio_${_safeSlug(periodLabel)}.xlsx';
-    final file = File('${dir.path}${Platform.pathSeparator}$fileName');
 
     final excel = Excel.createExcel();
     final summarySheet = excel['Resumo'];
@@ -125,22 +135,22 @@ class ReportExportService {
     }
 
     final bytes = excel.save();
-    if (bytes != null) {
-      await file.writeAsBytes(bytes, flush: true);
-    }
-    return file.path;
+    if (bytes == null) return null;
+    return _saveWithPicker(
+      fileName: fileName,
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      bytes: Uint8List.fromList(bytes),
+    );
   }
 
-  static Future<String> exportPdf({
+  static Future<String?> exportPdf({
     required String periodLabel,
     required List<TransactionItem> transactions,
     required Map<String, double> categoryBreakdown,
     required double totalIncome,
     required double totalExpense,
   }) async {
-    final dir = _resolveExportDirectory();
     final fileName = 'nexo_relatorio_${_safeSlug(periodLabel)}.pdf';
-    final file = File('${dir.path}${Platform.pathSeparator}$fileName');
 
     final pdf = pw.Document();
 
@@ -209,8 +219,12 @@ class ReportExportService {
       ),
     );
 
-    await file.writeAsBytes(await pdf.save(), flush: true);
-    return file.path;
+    final bytes = await pdf.save();
+    return _saveWithPicker(
+      fileName: fileName,
+      mimeType: 'application/pdf',
+      bytes: Uint8List.fromList(bytes),
+    );
   }
 
   static Future<void> revealFileInExplorer(String path) async {

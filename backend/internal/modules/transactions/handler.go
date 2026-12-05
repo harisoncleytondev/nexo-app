@@ -77,6 +77,23 @@ func (h *Handler) CreateCategory(c *gin.Context) {
 	})
 }
 
+func (h *Handler) DeleteCategory(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	id := c.Param("id")
+	res, err := h.pool.Exec(c.Request.Context(), `
+		DELETE FROM categories WHERE id = $1 AND user_id = $2
+	`, id, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete category."})
+		return
+	}
+	if res.RowsAffected() == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Category not found."})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
+}
+
 func (h *Handler) List(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	rows, err := h.pool.Query(c.Request.Context(), `

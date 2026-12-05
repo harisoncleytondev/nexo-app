@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS users (
     initial_balance_cents BIGINT NOT NULL DEFAULT 0,
     monthly_income_goal_cents BIGINT NOT NULL DEFAULT 600000,
     allow_ai_feedback BOOLEAN NOT NULL DEFAULT TRUE,
+    theme_mode TEXT NOT NULL DEFAULT 'light',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -116,6 +117,7 @@ CREATE TABLE IF NOT EXISTS todo_tasks (
     custom_schedule JSONB NOT NULL DEFAULT '[]'::jsonb
 );
 
+ALTER TABLE users ADD COLUMN IF NOT EXISTS theme_mode TEXT NOT NULL DEFAULT 'light';
 ALTER TABLE agenda_events ADD COLUMN IF NOT EXISTS custom_schedule JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE todo_tasks ADD COLUMN IF NOT EXISTS custom_schedule JSONB NOT NULL DEFAULT '[]'::jsonb;
 

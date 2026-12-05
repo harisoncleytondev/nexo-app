@@ -203,13 +203,13 @@ func (h *Handler) Me(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	ctx := c.Request.Context()
 
-	var name, email string
+	var name, email, themeMode string
 	var isGuest, allowFeedback bool
 	var initialBal, incomeGoal int64
 	err := h.pool.QueryRow(ctx, `
-		SELECT name, email, is_guest, initial_balance_cents, monthly_income_goal_cents, allow_ai_feedback
+		SELECT name, email, is_guest, initial_balance_cents, monthly_income_goal_cents, allow_ai_feedback, theme_mode
 		FROM users WHERE id = $1
-	`, userID).Scan(&name, &email, &isGuest, &initialBal, &incomeGoal, &allowFeedback)
+	`, userID).Scan(&name, &email, &isGuest, &initialBal, &incomeGoal, &allowFeedback, &themeMode)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "User not found."})
 		return
@@ -239,6 +239,7 @@ func (h *Handler) Me(c *gin.Context) {
 			"initial_balance_cents":     initialBal,
 			"monthly_income_goal_cents": incomeGoal,
 			"allow_ai_feedback":         allowFeedback,
+			"theme_mode":                themeMode,
 		},
 		"notification_preferences": gin.H{
 			"enabled":              enabled,
@@ -292,6 +293,41 @@ func (h *Handler) UpdateInitialBalance(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"initial_balance_cents": req.InitialBalanceCents})
+}
+
+func (h *Handler) UpdateTheme(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	var req struct {
+		ThemeMode string `json:"theme_mode" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid theme payload."})
+		return
+	}
+	mode := strings.ToLower(strings.TrimSpace(req.ThemeMode))
+	if mode != "light" && mode != "dark" && mode != "system" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid theme mode."})
+		return
+	}
+
+	_, err := h.pool.Exec(c.Request.Context(), `
+		UPDATE users SET theme_mode = $1 WHERE id = $2
+	`, mode, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update theme mode."})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"theme_mode": mode})
+}
+
+func (h *Handler) RefreshToken(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	token, err := middleware.GenerateToken(userID, h.jwtSecret)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to refresh token."})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"token": token})
 }
 
 func (h *Handler) UpdateNotifications(c *gin.Context) {
@@ -393,13 +429,13 @@ func (h *Handler) Bootstrap(c *gin.Context) {
 
 	go func() {
 		defer wg.Done()
-		var name, email string
+		var name, email, themeMode string
 		var isGuest, allowFeedback bool
 		var initialBal, incomeGoal int64
 		err := h.pool.QueryRow(ctx, `
-			SELECT name, email, is_guest, initial_balance_cents, monthly_income_goal_cents, allow_ai_feedback
+			SELECT name, email, is_guest, initial_balance_cents, monthly_income_goal_cents, allow_ai_feedback, theme_mode
 			FROM users WHERE id = $1
-		`, userID).Scan(&name, &email, &isGuest, &initialBal, &incomeGoal, &allowFeedback)
+		`, userID).Scan(&name, &email, &isGuest, &initialBal, &incomeGoal, &allowFeedback, &themeMode)
 		if err != nil {
 			setErr(err)
 			return
@@ -412,6 +448,7 @@ func (h *Handler) Bootstrap(c *gin.Context) {
 			"initial_balance_cents":     initialBal,
 			"monthly_income_goal_cents": incomeGoal,
 			"allow_ai_feedback":         allowFeedback,
+			"theme_mode":                themeMode,
 		}
 
 		var enabled, notifyDue, notifyOverdue bool

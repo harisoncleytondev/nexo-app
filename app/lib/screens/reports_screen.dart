@@ -144,12 +144,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ),
       };
 
-      if (!mounted) return;
+      if (!mounted || path == null) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 6),
-          content: Text('Arquivo $format salvo em Downloads'),
+          content: Text('Arquivo $format salvo com sucesso'),
           action: (!kIsWeb && Platform.isWindows)
               ? SnackBarAction(
                   label: 'Abrir pasta',
