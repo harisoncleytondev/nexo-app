@@ -103,19 +103,35 @@ Nexo/
 
 O módulo `ml/` é responsável pelo **treinamento, avaliação e exportação** dos modelos de linguagem natural do Assistente Financeiro, permitindo que o backend em Go execute inferências localmente com **baixa latência e sem depender de um servidor Python em produção**.
 
-### Como funciona o fluxo
+### Como funciona a predição passo a passo
 
-1. **Treinamento (`ml/app/classifier.py` + `ml/data/dataset.json`):**
-   - `NexoClassifier` treina pipelines `scikit-learn` combinando vetorização **TF-IDF de palavras e n-gramas de caracteres** com **Regressão Logística** para duas tarefas:
-     - **Classificação de intenção (`intent_model`):** identifica se a mensagem é uma despesa, receita, compromisso de agenda, tarefa ou consulta.
-     - **Sugestão de categoria (`category_models`):** prevê a categoria mais provável para cada intenção.
-2. **Extração de entidades (`ml/app/extractor.py`):**
-   - Extrai valores monetários (`extract_amount`), datas/horários (`extract_date_and_time`) e forma de pagamento (`extract_payment_method`).
-3. **Avaliação e Regressão (`ml/tools/evaluate_model.py`):**
-   - Executa validação *train/test split* (`80/20`) exigindo acurácia mínima de **80%** (`intent_accuracy >= 0.80`) antes de aceitar novos dados.
-4. **Exportação para o Backend Go (`ml/tools/export_weights.py`):**
-   - Serializa vocabulários, vetores IDF, coeficientes e interceptos dos modelos treinados diretamente para `backend/internal/modules/assistant/weights.json`.
-   - O backend Go (`nlp.go`) carrega esse arquivo para classificar mensagens em tempo real sem chamadas externas nem container Python extra.
+Quando o usuário envia uma frase (ex.: `"gastei 45 reais no uber hoje"`), o motor NLP (`nlp.go` usando os pesos de `weights.json`) executa um pipeline híbrido em **5 etapas**:
+
+1. **Regra rápida de tarefa (*override*):**
+   - Antes do modelo estatístico, verifica se há expressões explícitas de lembrete/obrigação (`lembrar`, `não esquecer`, `preciso fazer`, `tenho que fazer`, `devo fazer`). Se houver, classifica diretamente como `tarefa` com confiança `0.98`.
+2. **Vetorização híbrida (Palavras + Caracteres):**
+   - A frase é normalizada (minúsculas e remoção de acentos) e transformada em dois vetores **TF-IDF** concatenados (`FeatureUnion`):
+     - **Word n-grams `(1, 2)`:** captura palavras isoladas e pares de palavras (ex.: `"gastei"`, `"no uber"`).
+     - **Char n-grams `char_wb (3, 5)`:** captura pedaços de palavras de 3 a 5 letras dentro dos limites de palavra, dando robustez contra erros de digitação, abreviações (`"hj"`, `"vc"`) e variações morfológicas.
+3. **Classificação de intenção (`intent_model`):**
+   - Aplica **Regressão Logística** (`coef · x + intercept`) seguida de **Softmax** para obter a probabilidade de cada intenção (`despesa`, `receita`, `agenda`, `tarefa`, etc.), escolhendo a de maior pontuação como `intent` e sua probabilidade como `confidence`.
+4. **Classificação condicional de categoria (`category_models`):**
+   - A categoria é prevista **de forma condicional à intenção** (evitando que palavras de agenda compitam com categorias financeiras):
+     - Se `intent == "agenda"` → `"Compromisso"`; se `intent == "tarefa"` → `"Tarefa"`.
+     - Para intenções financeiras (`despesa`, `receita`), verifica primeiro **hints léxicos de alta precisão** para mensagens curtas (ex.: `"notebook"` → `Tecnologia`, `"ração"` → `Pets`, `"iptu"` → `Impostos e Taxas`).
+     - Se nenhum *hint* bater, executa o modelo de **Regressão Logística específico daquela intenção** (`category_models[intent]`, treinado com `class_weight="balanced"`).
+5. **Extração de entidades (Regex + Parser):**
+   - Em paralelo, expressões regulares extraem:
+     - **Valor (`amount`):** formatos como `R$ 1.250,50`, `50 reais`, `2 mil`, `30 conto`.
+     - **Data e Hora (`date`, `time`):** relativos (`hoje`/`hj`, `amanhã`, `ontem`), `dia 15`, `dd/mm` e horários (`14h30`, `às 18`, `09:00`).
+     - **Forma de pagamento (`payment_method`):** `Pix`, `Débito`, `Crédito`, `Dinheiro`.
+   - **Descrição (`description`):** preserva a mensagem original do usuário (sem predição/reescrita automática).
+
+### Fluxo resumido de treino vs. inferência
+
+1. **Treinamento (`ml/app/classifier.py` + `ml/data/dataset.json`):** treina `intent_model` e um `category_models[intent]` por intenção financeira.
+2. **Avaliação (`ml/tools/evaluate_model.py`):** executa *train/test split* (`80/20`) exigindo `intent_accuracy >= 0.80` antes de aceitar o modelo.
+3. **Exportação (`ml/tools/export_weights.py`):** serializa vocabulários, vetores IDF, `coef` e `intercept` para `backend/internal/modules/assistant/weights.json` (embutido via `//go:embed` no binário Go).
 
 ### Comandos úteis do módulo `ml/`
 
