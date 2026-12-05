@@ -247,7 +247,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       );
     }
 
-    final mobileIndex = _currentIndex > 4 ? 4 : _currentIndex;
+    const mobileTabToScreenIndex = [0, 1, 3, 4];
+    final mappedTab = mobileTabToScreenIndex.indexOf(_currentIndex);
+    final mobileIndex = mappedTab != -1 ? mappedTab : 4;
     return Scaffold(
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 180),
@@ -262,7 +264,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           if (idx == 4) {
             _showMobileMoreMenu(context);
           } else {
-            setState(() => _currentIndex = idx);
+            setState(() => _currentIndex = mobileTabToScreenIndex[idx]);
           }
         },
         indicatorColor: softBg,
