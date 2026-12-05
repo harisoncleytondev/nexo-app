@@ -2,6 +2,7 @@
 
 #include <commdlg.h>
 #include <shellapi.h>
+#include <wincrypt.h>
 #include <windows.h>
 
 #include <fstream>
@@ -74,6 +75,71 @@ std::optional<std::string> ShowSaveFileDialog(HWND hwnd,
   }
   ofs.close();
   return WideToUtf8(file_buf);
+}
+
+std::wstring GetSessionFilePath() {
+  wchar_t local_app_data[MAX_PATH] = {};
+  DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", local_app_data, MAX_PATH);
+  std::wstring dir = (len > 0 && len < MAX_PATH) ? std::wstring(local_app_data) + L"\\Nexo" : L".";
+  CreateDirectoryW(dir.c_str(), nullptr);
+  return dir + L"\\session.dat";
+}
+
+bool SaveProtectedToken(const std::string& token) {
+  std::wstring path = GetSessionFilePath();
+  if (token.empty()) {
+    DeleteFileW(path.c_str());
+    return true;
+  }
+
+  DATA_BLOB in_blob = {};
+  in_blob.pbData = reinterpret_cast<BYTE*>(const_cast<char*>(token.data()));
+  in_blob.cbData = static_cast<DWORD>(token.size());
+  DATA_BLOB out_blob = {};
+
+  if (!CryptProtectData(&in_blob, L"NexoSession", nullptr, nullptr, nullptr,
+                        CRYPTPROTECT_UI_FORBIDDEN, &out_blob)) {
+    return false;
+  }
+
+  std::ofstream ofs(path, std::ios::binary | std::ios::trunc);
+  bool ok = ofs.is_open();
+  if (ok) {
+    ofs.write(reinterpret_cast<const char*>(out_blob.pbData),
+              static_cast<std::streamsize>(out_blob.cbData));
+    ok = ofs.good();
+    ofs.close();
+  }
+  LocalFree(out_blob.pbData);
+  return ok;
+}
+
+std::optional<std::string> LoadProtectedToken() {
+  std::wstring path = GetSessionFilePath();
+  std::ifstream ifs(path, std::ios::binary | std::ios::ate);
+  if (!ifs.is_open()) return std::nullopt;
+  std::streamsize size = ifs.tellg();
+  if (size <= 0) return std::nullopt;
+  ifs.seekg(0, std::ios::beg);
+  std::vector<BYTE> encrypted(static_cast<size_t>(size));
+  if (!ifs.read(reinterpret_cast<char*>(encrypted.data()), size)) {
+    return std::nullopt;
+  }
+
+  DATA_BLOB in_blob = {};
+  in_blob.pbData = encrypted.data();
+  in_blob.cbData = static_cast<DWORD>(encrypted.size());
+  DATA_BLOB out_blob = {};
+
+  if (!CryptUnprotectData(&in_blob, nullptr, nullptr, nullptr, nullptr,
+                          CRYPTPROTECT_UI_FORBIDDEN, &out_blob)) {
+    return std::nullopt;
+  }
+
+  std::string token(reinterpret_cast<const char*>(out_blob.pbData), out_blob.cbData);
+  SecureZeroMemory(out_blob.pbData, out_blob.cbData);
+  LocalFree(out_blob.pbData);
+  return token;
 }
 
 void ShowNativeWindowsNotification(HWND hwnd, bool* tray_added,
@@ -152,6 +218,39 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  storage_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "nexo/storage",
+          &flutter::StandardMethodCodec::GetInstance());
+
+  storage_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        if (call.method_name() == "getToken") {
+          auto token = LoadProtectedToken();
+          if (token.has_value()) {
+            result->Success(flutter::EncodableValue(*token));
+          } else {
+            result->Success(flutter::EncodableValue());
+          }
+        } else if (call.method_name() == "saveToken") {
+          std::string token;
+          if (const auto* args = std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto it = args->find(flutter::EncodableValue("token"));
+            if (it != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&it->second)) {
+                token = *s;
+              }
+            }
+          }
+          result->Success(flutter::EncodableValue(SaveProtectedToken(token)));
+        } else if (call.method_name() == "clearToken") {
+          result->Success(flutter::EncodableValue(SaveProtectedToken("")));
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   files_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "nexo/files",
@@ -188,6 +287,39 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  storage_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "nexo/storage",
+          &flutter::StandardMethodCodec::GetInstance());
+
+  storage_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        if (call.method_name() == "getToken") {
+          auto token = LoadProtectedToken();
+          if (token.has_value()) {
+            result->Success(flutter::EncodableValue(*token));
+          } else {
+            result->Success(flutter::EncodableValue());
+          }
+        } else if (call.method_name() == "saveToken") {
+          std::string token;
+          if (const auto* args = std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto it = args->find(flutter::EncodableValue("token"));
+            if (it != args->end()) {
+              if (const auto* s = std::get_if<std::string>(&it->second)) {
+                token = *s;
+              }
+            }
+          }
+          result->Success(flutter::EncodableValue(SaveProtectedToken(token)));
+        } else if (call.method_name() == "clearToken") {
+          result->Success(flutter::EncodableValue(SaveProtectedToken("")));
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -210,6 +342,7 @@ void FlutterWindow::OnDestroy() {
   }
   notification_channel_.reset();
   files_channel_.reset();
+  storage_channel_.reset();
 
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

@@ -24,13 +24,10 @@ class NotificationService {
     _nextTimer?.cancel();
     _nextTimer = null;
 
-    if (!nexoStore.notificationPrefs.enabled) return;
-
-    final now = DateTime.now();
-    final upcoming = _collectUpcomingNotifications(now);
-    if (upcoming.isEmpty) return;
-
     if (Platform.isAndroid) {
+      _channel.invokeMethod('cancelAllNotifications');
+      if (!nexoStore.notificationPrefs.enabled) return;
+      final upcoming = _collectUpcomingNotifications(DateTime.now());
       for (final item in upcoming.take(20)) {
         _channel.invokeMethod('scheduleNotification', {
           'id': item.key.hashCode & 0x7FFFFFFF,
@@ -41,6 +38,12 @@ class NotificationService {
       }
       return;
     }
+
+    if (!nexoStore.notificationPrefs.enabled) return;
+
+    final now = DateTime.now();
+    final upcoming = _collectUpcomingNotifications(now);
+    if (upcoming.isEmpty) return;
 
     // Windows: single-shot timer for the earliest upcoming notification
     upcoming.sort((a, b) => a.when.compareTo(b.when));

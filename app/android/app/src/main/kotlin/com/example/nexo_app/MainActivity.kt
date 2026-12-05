@@ -1,11 +1,14 @@
 package com.example.nexo_app
 
+import android.Manifest
 import android.app.Activity
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -13,9 +16,34 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val channelName = "nexo/notifications"
     private val filesChannelName = "nexo/files"
+    private val storageChannelName = "nexo/storage"
+    private val authPrefsName = "nexo_auth"
+    private val tokenKey = "jwt_token"
     private val saveFileRequestCode = 9042
+    private val notificationPermissionRequestCode = 9043
     private var pendingSaveResult: MethodChannel.Result? = null
     private var pendingSaveBytes: ByteArray? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestNotificationPermissionIfNeeded()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    notificationPermissionRequestCode
+                )
+            }
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -32,7 +60,36 @@ class MainActivity : FlutterActivity() {
                     val triggerAt = call.argument<Long>("triggerAtMillis") ?: System.currentTimeMillis()
                     val title = call.argument<String>("title") ?: "Nexo"
                     val body = call.argument<String>("body") ?: ""
-                    scheduleAlarm(id, triggerAt, title, body)
+                    NotificationReceiver.scheduleAlarm(this, id, triggerAt, title, body)
+                    result.success(true)
+                }
+                "cancelAllNotifications" -> {
+                    NotificationReceiver.cancelAllAlarms(this)
+                    result.success(true)
+                }
+                "requestPermission" -> {
+                    requestNotificationPermissionIfNeeded()
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, storageChannelName).setMethodCallHandler { call, result ->
+            val prefs = getSharedPreferences(authPrefsName, Context.MODE_PRIVATE)
+            when (call.method) {
+                "getToken" -> result.success(prefs.getString(tokenKey, null))
+                "saveToken" -> {
+                    val token = call.argument<String>("token")
+                    if (token.isNullOrEmpty()) {
+                        prefs.edit().remove(tokenKey).apply()
+                    } else {
+                        prefs.edit().putString(tokenKey, token).apply()
+                    }
+                    result.success(true)
+                }
+                "clearToken" -> {
+                    prefs.edit().remove(tokenKey).apply()
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -79,24 +136,6 @@ class MainActivity : FlutterActivity() {
             } else {
                 result?.success(null)
             }
-        }
-    }
-
-    private fun scheduleAlarm(id: Int, triggerAtMillis: Long, title: String, body: String) {
-        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(this, NotificationReceiver::class.java).apply {
-            putExtra("id", id)
-            putExtra("title", title)
-            putExtra("body", body)
-        }
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
-        val pendingIntent = PendingIntent.getBroadcast(this, id, intent, flags)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
-        } else {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
         }
     }
 }
