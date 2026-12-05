@@ -47,12 +47,12 @@ class InferRequest(BaseModel):
 
 
 class InferData(BaseModel):
-    valor: Optional[float] = None
-    descricao: str
-    categoria_sugerida: str
-    forma_pagamento: Optional[str] = None
-    data: str
-    hora: Optional[str] = None
+    amount: Optional[float] = None
+    description: str
+    suggested_category: str
+    payment_method: Optional[str] = None
+    date: str
+    time: Optional[str] = None
 
 
 class InferResponse(BaseModel):
@@ -79,11 +79,11 @@ def infer(req: InferRequest) -> InferResponse:
         intent=intent,
         confidence=confidence,
         data=InferData(
-            valor=amount,
-            descricao=description,
-            categoria_sugerida=category,
-            forma_pagamento=payment,
-            data=date_str,
-            hora=time_str,
+            amount=amount,
+            description=description,
+            suggested_category=category,
+            payment_method=payment,
+            date=date_str,
+            time=time_str,
         ),
     )
