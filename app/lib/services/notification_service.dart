@@ -1,12 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../state/nexo_store.dart';
 
 class NotificationService {
-  static const MethodChannel _androidChannel = MethodChannel('nexo/notifications');
+  static const MethodChannel _channel = MethodChannel('nexo/notifications');
   static bool _initialized = false;
   static Timer? _nextTimer;
   static final Set<String> _dispatchedKeys = <String>{};
@@ -33,7 +32,7 @@ class NotificationService {
 
     if (Platform.isAndroid) {
       for (final item in upcoming.take(20)) {
-        _androidChannel.invokeMethod('scheduleNotification', {
+        _channel.invokeMethod('scheduleNotification', {
           'id': item.key.hashCode & 0x7FFFFFFF,
           'triggerAtMillis': item.when.millisecondsSinceEpoch,
           'title': item.title,
@@ -129,42 +128,12 @@ class NotificationService {
     return results;
   }
 
-  static String _escapeXml(String input) {
-    return const HtmlEscape(HtmlEscapeMode.element).convert(input);
-  }
-
-  /// Dispatches a real native OS notification with sound.
+  /// Dispatches a real native OS notification with sound (C++ Win32 on Windows, NotificationManager on Android).
   static Future<void> showNativeNotification({
     required String title,
     required String body,
   }) async {
     if (kIsWeb) return;
-    if (Platform.isAndroid) {
-      await _androidChannel.invokeMethod('showNow', {'title': title, 'body': body});
-      return;
-    }
-    if (Platform.isWindows) {
-      final safeTitle = _escapeXml(title).replaceAll("'", "''");
-      final safeBody = _escapeXml(body).replaceAll("'", "''");
-      const appId = r'{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe';
-      final psScript = '''
-[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > \$null
-[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > \$null
-\$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-\$xml.LoadXml('<toast><visual><binding template="ToastGeneric"><text>$safeTitle</text><text>$safeBody</text></binding></visual><audio src="ms-winsoundevent:Notification.Default"/></toast>')
-\$toast = [Windows.UI.Notifications.ToastNotification]::new(\$xml)
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('$appId').Show(\$toast)
-''';
-      final utf16LeBytes = <int>[];
-      for (final unit in psScript.codeUnits) {
-        utf16LeBytes.add(unit & 0xFF);
-        utf16LeBytes.add((unit >> 8) & 0xFF);
-      }
-      final encoded = base64Encode(utf16LeBytes);
-      await Process.run(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
-      );
-    }
+    await _channel.invokeMethod('showNow', {'title': title, 'body': body});
   }
 }
