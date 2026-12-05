@@ -3,15 +3,8 @@ import '../state/nexo_store.dart';
 import '../theme/app_theme.dart';
 import 'home_shell.dart';
 
-class WelcomeScreen extends StatefulWidget {
+class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
-
-  @override
-  State<WelcomeScreen> createState() => _WelcomeScreenState();
-}
-
-class _WelcomeScreenState extends State<WelcomeScreen> {
-  bool _guestLoading = false;
 
   void _openAuthSheet(BuildContext context, {required bool isRegister}) {
     final nameCtrl = TextEditingController();
@@ -141,24 +134,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
   }
 
-  Future<void> _enterAsGuest() async {
-    setState(() => _guestLoading = true);
-    try {
-      await nexoStore.authenticateGuest();
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomeShell()),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possível conectar ao servidor: $e')),
-      );
-    } finally {
-      if (mounted) setState(() => _guestLoading = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -212,18 +187,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     onPressed: () => _openAuthSheet(context, isRegister: true),
                     child: const Text('Criar conta'),
                   ),
-                  const SizedBox(height: 14),
-                  Center(
-                    child: TextButton(
-                      onPressed: _guestLoading ? null : _enterAsGuest,
-                      child: _guestLoading
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Text(
-                              'Continuar sem conta (Modo Local)',
-                              style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
-                            ),
-                    ),
-                  ),
+                  const SizedBox(height: 16),
                 ],
               ),
             ),

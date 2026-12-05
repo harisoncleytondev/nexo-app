@@ -287,12 +287,6 @@ class NexoStore extends ChangeNotifier {
     await loadAllFromBackend();
   }
 
-  Future<void> authenticateGuest() async {
-    final res = await apiClient.post('/auth/guest') as Map<String, dynamic>;
-    apiClient.token = res['token'] as String;
-    await loadAllFromBackend();
-  }
-
   void logout() {
     apiClient.token = null;
     initialBalanceCents = 0;

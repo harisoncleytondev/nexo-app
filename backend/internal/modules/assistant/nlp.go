@@ -453,7 +453,7 @@ func (e *Engine) Infer(text string, ref time.Time) InferResponse {
 		Confidence: confidence,
 		Data: InferData{
 			Amount:            amount,
-			Description:       cleanDescription(text),
+			Description:       strings.TrimSpace(text),
 			SuggestedCategory: category,
 			PaymentMethod:     payment,
 			Date:              dateStr,
