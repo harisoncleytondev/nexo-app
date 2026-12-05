@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../state/nexo_store.dart';
 import '../theme/app_theme.dart';
 
 class NewTransactionScreen extends StatefulWidget {
@@ -9,32 +10,87 @@ class NewTransactionScreen extends StatefulWidget {
 }
 
 class _NewTransactionScreenState extends State<NewTransactionScreen> {
+  final TextEditingController _titleController = TextEditingController();
   final TextEditingController _amountController = TextEditingController(text: '0,00');
   final TextEditingController _notesController = TextEditingController();
+  bool _isIncome = false;
   String _category = 'Alimentação';
   String _paymentMethod = 'Pix';
+
+  final List<String> _categories = ['Alimentação', 'Transporte', 'Moradia', 'Saúde', 'Lazer', 'Salário', 'Outros'];
+  final List<String> _payments = ['Pix', 'Crédito', 'Débito', 'Dinheiro', 'Boleto'];
+
+  void _save() {
+    final raw = _amountController.text.replaceAll('.', '').replaceAll(',', '.').trim();
+    final amount = double.tryParse(raw) ?? 0.0;
+    if (amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Informe um valor maior que zero.')),
+      );
+      return;
+    }
+
+    final title = _titleController.text.trim().isEmpty ? _category : _titleController.text.trim();
+    nexoStore.addTransaction(
+      TransactionItem(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        title: title,
+        category: _category,
+        amount: amount,
+        isIncome: _isIncome,
+        paymentMethod: _paymentMethod,
+        date: DateTime.now(),
+        notes: _notesController.text.trim(),
+      ),
+    );
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${_isIncome ? 'Receita' : 'Despesa'} salva com sucesso!')),
+    );
+    Navigator.of(context).pop();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Nova Despesa')),
+      appBar: AppBar(title: Text(_isIncome ? 'Nova Receita' : 'Nova Despesa')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Center(
-            child: Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: AppColors.surfaceSoft,
-                borderRadius: BorderRadius.circular(18),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: !_isIncome ? AppColors.primary : AppColors.surfaceSoft,
+                      foregroundColor: !_isIncome ? Colors.white : AppColors.textPrimary,
+                    ),
+                    onPressed: () => setState(() => _isIncome = false),
+                    child: const Text('Despesa'),
+                  ),
+                ),
               ),
-              child: const Icon(Icons.restaurant_rounded, color: AppColors.primary, size: 32),
-            ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _isIncome ? AppColors.income : AppColors.surfaceSoft,
+                      foregroundColor: _isIncome ? Colors.white : AppColors.textPrimary,
+                    ),
+                    onPressed: () => setState(() => _isIncome = true),
+                    child: const Text('Receita'),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           Container(
-            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
             decoration: BoxDecoration(
               color: const Color(0xFFEEEEF2),
               borderRadius: BorderRadius.circular(18),
@@ -43,7 +99,7 @@ class _NewTransactionScreenState extends State<NewTransactionScreen> {
               controller: _amountController,
               textAlign: TextAlign.center,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: AppColors.textSecondary),
+              style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
               decoration: const InputDecoration(
                 border: InputBorder.none,
                 prefixText: 'R\$ ',
@@ -51,75 +107,67 @@ class _NewTransactionScreenState extends State<NewTransactionScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 20),
-          _OptionTile(
-            icon: Icons.local_offer_rounded,
-            title: 'Categoria',
-            subtitle: _category,
-            onTap: () => setState(() => _category = _category == 'Alimentação' ? 'Transporte' : 'Alimentação'),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: TextField(
+                controller: _titleController,
+                decoration: const InputDecoration(
+                  icon: Icon(Icons.edit_rounded, color: AppColors.textSecondary),
+                  border: InputBorder.none,
+                  labelText: 'Descrição',
+                  hintText: 'Ex: Supermercado, Salário...',
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 12),
-          _OptionTile(
-            icon: Icons.calendar_today_rounded,
-            title: 'Data',
-            subtitle: 'Hoje',
-            onTap: () {},
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.local_offer_rounded, color: AppColors.textSecondary),
+              title: const Text('Categoria', style: TextStyle(fontWeight: FontWeight.w600)),
+              trailing: DropdownButton<String>(
+                value: _category,
+                underline: const SizedBox.shrink(),
+                items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                onChanged: (v) => setState(() => _category = v ?? _category),
+              ),
+            ),
           ),
           const SizedBox(height: 12),
-          _OptionTile(
-            icon: Icons.credit_card_rounded,
-            title: 'Forma de pagamento',
-            subtitle: _paymentMethod,
-            onTap: () => setState(() => _paymentMethod = _paymentMethod == 'Pix' ? 'Crédito' : 'Pix'),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.credit_card_rounded, color: AppColors.textSecondary),
+              title: const Text('Forma de pagamento', style: TextStyle(fontWeight: FontWeight.w600)),
+              trailing: DropdownButton<String>(
+                value: _paymentMethod,
+                underline: const SizedBox.shrink(),
+                items: _payments.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
+                onChanged: (v) => setState(() => _paymentMethod = v ?? _paymentMethod),
+              ),
+            ),
           ),
           const SizedBox(height: 12),
           Card(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: TextField(
                 controller: _notesController,
                 decoration: const InputDecoration(
                   icon: Icon(Icons.chat_bubble_outline_rounded, color: AppColors.textSecondary),
                   border: InputBorder.none,
                   labelText: 'Observações (opcional)',
-                  hintText: 'Ex: almoço...',
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 24),
           ElevatedButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Despesa salva com sucesso!')),
-              );
-              Navigator.of(context).pop();
-            },
-            child: const Text('Salvar Despesa'),
+            onPressed: _save,
+            child: Text(_isIncome ? 'Salvar Receita' : 'Salvar Despesa'),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _OptionTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const _OptionTile({required this.icon, required this.title, required this.subtitle, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: ListTile(
-        onTap: onTap,
-        leading: Icon(icon, color: AppColors.textSecondary),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(subtitle, style: const TextStyle(color: AppColors.textSecondary)),
-        trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
       ),
     );
   }

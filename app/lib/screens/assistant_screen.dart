@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import '../state/nexo_store.dart';
 import '../theme/app_theme.dart';
 
 class AssistantScreen extends StatefulWidget {
@@ -45,6 +46,47 @@ class _AssistantScreenState extends State<AssistantScreen> {
     }
   }
 
+  void _confirmPreview() {
+    if (_preview == null) return;
+    final intent = _preview!['intent'] as String;
+    final data = _preview!['data'] as Map<String, dynamic>;
+    final desc = (data['description'] ?? '').toString();
+
+    if (intent == 'despesa' || intent == 'receita') {
+      final amount = (data['amount'] as num?)?.toDouble() ?? 0.0;
+      nexoStore.addTransaction(TransactionItem(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        title: desc.isEmpty ? data['suggested_category'].toString() : desc,
+        category: data['suggested_category'].toString(),
+        amount: amount,
+        isIncome: intent == 'receita',
+        paymentMethod: (data['payment_method'] ?? 'Pix').toString(),
+        date: DateTime.tryParse(data['date'].toString()) ?? DateTime.now(),
+      ));
+    } else if (intent == 'agenda') {
+      nexoStore.addEvent(AgendaEvent(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        title: desc,
+        date: DateTime.tryParse(data['date'].toString()) ?? DateTime.now(),
+        time: data['time'] as String?,
+      ));
+    } else {
+      nexoStore.addTask(TodoTask(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        title: desc,
+        notifyTime: data['time'] as String?,
+      ));
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Registro salvo a partir do assistente!')),
+    );
+    setState(() {
+      _preview = null;
+      _inputController.clear();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -57,17 +99,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
             Container(
               width: 80,
               height: 80,
-              decoration: BoxDecoration(
-                color: AppColors.surfaceSoft,
-                borderRadius: BorderRadius.circular(24),
-              ),
+              decoration: BoxDecoration(color: AppColors.surfaceSoft, borderRadius: BorderRadius.circular(24)),
               child: const Icon(Icons.smart_toy_rounded, size: 46, color: AppColors.primary),
             ),
             const SizedBox(height: 18),
-            const Text(
-              'Assistente Financeiro',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-            ),
+            const Text('Assistente Financeiro', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             const Text(
               'Digite uma mensagem sobre seus\ngastos, receitas, agenda ou tarefas.',
@@ -96,6 +132,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
                         Text('Valor: R\$ ${_preview!['data']['amount']}'),
                       Text('Categoria: ${_preview!['data']['suggested_category']}'),
                       Text('Data: ${_preview!['data']['date']} | Hora: ${_preview!['data']['time'] ?? '06:00 (padrão)'}'),
+                      const SizedBox(height: 12),
+                      ElevatedButton(
+                        onPressed: _confirmPreview,
+                        child: const Text('Confirmar e salvar'),
+                      ),
                     ],
                   ),
                 ),

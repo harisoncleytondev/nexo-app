@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../state/nexo_store.dart';
 import '../theme/app_theme.dart';
+import '../widgets/empty_state_view.dart';
 import 'new_transaction_screen.dart';
 import 'settings_screen.dart';
 
@@ -13,175 +15,162 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   bool _hideBalance = false;
 
+  String _fmt(double value) {
+    final fixed = value.toStringAsFixed(2).replaceAll('.', ',');
+    return 'R\$ $fixed';
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        centerTitle: false,
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Olá, Harison!', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-            Text('Aqui está seu resumo do mês', style: TextStyle(fontSize: 13, color: AppColors.textSecondary, fontWeight: FontWeight.w400)),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_rounded, color: AppColors.textPrimary),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const SettingsScreen()),
-              );
-            },
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const NewTransactionScreen()),
-          );
-        },
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Nova Despesa'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          // Balance Card
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [AppColors.primary, AppColors.primaryLight],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: Column(
+    return ListenableBuilder(
+      listenable: nexoStore,
+      builder: (context, _) {
+        final balance = nexoStore.currentBalance;
+        final income = nexoStore.totalIncome;
+        final expense = nexoStore.totalExpense;
+        final byCategory = nexoStore.expenseByCategory;
+        final totalExp = expense > 0 ? expense : 1.0;
+
+        return Scaffold(
+          appBar: AppBar(
+            centerTitle: false,
+            title: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Text('Olá, Harison!', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                Text('Aqui está seu resumo do mês', style: TextStyle(fontSize: 13, color: AppColors.textSecondary, fontWeight: FontWeight.w400)),
+              ],
+            ),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.settings_rounded, color: AppColors.textPrimary),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                  );
+                },
+              ),
+            ],
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const NewTransactionScreen()),
+              );
+            },
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Nova Despesa'),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [AppColors.primary, AppColors.primaryLight],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Saldo atual',
-                      style: TextStyle(color: Colors.white70, fontSize: 15),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Saldo atual', style: TextStyle(color: Colors.white70, fontSize: 15)),
+                        IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          icon: Icon(
+                            _hideBalance ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                            color: Colors.white,
+                          ),
+                          onPressed: () => setState(() => _hideBalance = !_hideBalance),
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      icon: Icon(
-                        _hideBalance ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-                        color: Colors.white,
-                      ),
-                      onPressed: () => setState(() => _hideBalance = !_hideBalance),
+                    const SizedBox(height: 8),
+                    Text(
+                      _hideBalance ? 'R\$ ••••••' : _fmt(balance),
+                      style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  _hideBalance ? 'R\$ ••••••' : 'R\$ 2.450,00',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 30,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Income & Expense Summary Row
-          Row(
-            children: [
-              Expanded(
-                child: _SummaryMiniCard(
-                  title: 'Receitas',
-                  amount: _hideBalance ? '••••' : 'R\$ 3.500,00',
-                  icon: Icons.arrow_upward_rounded,
-                  iconColor: AppColors.income,
-                  bgColor: AppColors.incomeSoft,
-                ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _SummaryMiniCard(
-                  title: 'Despesas',
-                  amount: _hideBalance ? '••••' : 'R\$ 1.050,00',
-                  icon: Icons.arrow_downward_rounded,
-                  iconColor: AppColors.expense,
-                  bgColor: AppColors.expenseSoft,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-
-          // Category Breakdown
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Por categoria',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
-              TextButton(
-                onPressed: () {},
-                child: const Text('Ver mais >', style: TextStyle(color: AppColors.primary)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Row(
+              const SizedBox(height: 16),
+              Row(
                 children: [
-                  SizedBox(
-                    width: 110,
-                    height: 110,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        SizedBox(
-                          width: 100,
-                          height: 100,
-                          child: CircularProgressIndicator(
-                            value: 0.75,
-                            strokeWidth: 16,
-                            backgroundColor: AppColors.surfaceSoft,
-                            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
-                          ),
-                        ),
-                        const Text('100%', style: TextStyle(fontWeight: FontWeight.w700)),
-                      ],
+                  Expanded(
+                    child: _SummaryMiniCard(
+                      title: 'Receitas',
+                      amount: _hideBalance ? '••••' : _fmt(income),
+                      icon: Icons.arrow_upward_rounded,
+                      iconColor: AppColors.income,
+                      bgColor: AppColors.incomeSoft,
                     ),
                   ),
-                  const SizedBox(width: 20),
-                  const Expanded(
-                    child: Column(
-                      children: [
-                        _CategoryLegendRow(color: AppColors.primary, label: 'Alimentação', pct: '40%'),
-                        SizedBox(height: 8),
-                        _CategoryLegendRow(color: Color(0xFF38BDF8), label: 'Transporte', pct: '30%'),
-                        SizedBox(height: 8),
-                        _CategoryLegendRow(color: Color(0xFFA3E635), label: 'Lazer', pct: '20%'),
-                        SizedBox(height: 8),
-                        _CategoryLegendRow(color: AppColors.warning, label: 'Outros', pct: '10%'),
-                      ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _SummaryMiniCard(
+                      title: 'Despesas',
+                      amount: _hideBalance ? '••••' : _fmt(expense),
+                      icon: Icons.arrow_downward_rounded,
+                      iconColor: AppColors.expense,
+                      bgColor: AppColors.expenseSoft,
                     ),
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: 24),
+              const Text('Por categoria', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              if (byCategory.isEmpty)
+                Card(
+                  child: EmptyStateView(
+                    icon: Icons.pie_chart_outline_rounded,
+                    title: 'Sem despesas registradas',
+                    subtitle: 'Adicione sua primeira despesa para ver o gráfico por categoria.',
+                    actionLabel: 'Nova Despesa',
+                    onAction: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const NewTransactionScreen()),
+                    ),
+                  ),
+                )
+              else
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      children: byCategory.entries.map((entry) {
+                        final pct = ((entry.value / totalExp) * 100).round();
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 10,
+                                height: 10,
+                                decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(child: Text(entry.key, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500))),
+                              Text('$pct% (${_fmt(entry.value)})', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -205,10 +194,7 @@ class _SummaryMiniCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceSoft,
-        borderRadius: BorderRadius.circular(18),
-      ),
+      decoration: BoxDecoration(color: AppColors.surfaceSoft, borderRadius: BorderRadius.circular(18)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -223,26 +209,6 @@ class _SummaryMiniCard extends StatelessWidget {
           Text(amount, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
         ],
       ),
-    );
-  }
-}
-
-class _CategoryLegendRow extends StatelessWidget {
-  final Color color;
-  final String label;
-  final String pct;
-
-  const _CategoryLegendRow({required this.color, required this.label, required this.pct});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        const SizedBox(width: 8),
-        Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
-        Text(pct, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-      ],
     );
   }
 }
