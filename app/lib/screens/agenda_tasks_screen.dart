@@ -30,94 +30,13 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   void _showDetailSheet({AgendaEvent? event, TodoTask? task}) {
-    final title = event?.title ?? task?.title ?? '';
-    final description = event?.description ?? task?.description ?? '';
-    final defaultMorning = nexoStore.notificationPrefs.defaultMorningTime;
-    final customSlots = event?.customSchedule ?? task?.customSchedule ?? [];
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _showAddOrEditSheet(existingEvent: event, existingTask: task);
-                        },
-                        icon: const Icon(Icons.edit_outlined, size: 18),
-                        label: const Text('Editar'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  if (event != null)
-                    Text(
-                      'Data: ${AppFormatters.shortDate(event.date)}  •  Horário: ${event.time ?? '$defaultMorning (auto)'}  •  Repetição: ${event.recurrence}',
-                      style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                    ),
-                  if (task != null)
-                    Text(
-                      'Prioridade: ${task.priority}  •  Alerta: ${task.notifyTime ?? '$defaultMorning (auto)'}'
-                      '${task.dueDate != null ? '  •  Prazo: ${AppFormatters.shortDate(task.dueDate!)}' : ''}',
-                      style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                    ),
-                  if (customSlots.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Horários personalizados:',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primary),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: customSlots.map((slot) {
-                        final parsed = DateTime.tryParse(slot.date);
-                        final dLabel = parsed != null ? AppFormatters.dayMonth(parsed) : slot.date;
-                        return Chip(
-                          avatar: const Icon(Icons.notifications_active_outlined, size: 15, color: AppColors.primary),
-                          label: Text('$dLabel às ${slot.time}', style: const TextStyle(fontSize: 12.5)),
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                  const Divider(height: 28),
-                  if (description.trim().isEmpty)
-                    const Text(
-                      'Nenhuma descrição informada.',
-                      style: TextStyle(color: AppColors.textSecondary, fontStyle: FontStyle.italic),
-                    )
-                  else
-                    NexoMarkdownView(data: description),
-                  const SizedBox(height: 20),
-                  OutlinedButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Fechar'),
-                  ),
-                ],
-              ),
-            ),
-          ),
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _AgendaItemDetailScreen(
+          eventId: event?.id,
+          taskId: task?.id,
+          onEditEvent: (ev) => _showAddOrEditSheet(existingEvent: ev),
+          onEditTask: (t) => _showAddOrEditSheet(existingTask: t),
         ),
       ),
     );
@@ -677,6 +596,258 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
             ),
           ),
       ],
+    );
+  }
+}
+
+class _AgendaItemDetailScreen extends StatelessWidget {
+  final String? eventId;
+  final String? taskId;
+  final void Function(AgendaEvent event) onEditEvent;
+  final void Function(TodoTask task) onEditTask;
+
+  const _AgendaItemDetailScreen({
+    this.eventId,
+    this.taskId,
+    required this.onEditEvent,
+    required this.onEditTask,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: nexoStore,
+      builder: (context, _) {
+        final AgendaEvent? event = eventId == null
+            ? null
+            : nexoStore.agendaEvents.cast<AgendaEvent?>().firstWhere(
+                  (e) => e?.id == eventId,
+                  orElse: () => null,
+                );
+        final TodoTask? task = taskId == null
+            ? null
+            : nexoStore.tasks.cast<TodoTask?>().firstWhere(
+                  (t) => t?.id == taskId,
+                  orElse: () => null,
+                );
+
+        if (event == null && task == null) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Detalhes')),
+            body: const Center(child: Text('Item não encontrado ou removido.')),
+          );
+        }
+
+        final isEvent = event != null;
+        final title = event?.title ?? task!.title;
+        final description = event?.description ?? task!.description;
+        final defaultMorning = nexoStore.notificationPrefs.defaultMorningTime;
+        final customSlots = event?.customSchedule ?? task!.customSchedule;
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final softBg = isDark ? AppColors.surfaceSoftDark : AppColors.surfaceSoft;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(isEvent ? 'Compromisso' : 'Tarefa'),
+            actions: [
+              if (task != null)
+                IconButton(
+                  tooltip: task.isDone ? 'Reabrir tarefa' : 'Concluir tarefa',
+                  icon: Icon(
+                    task.isDone ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
+                    color: task.isDone ? AppColors.income : null,
+                  ),
+                  onPressed: () => nexoStore.toggleTask(task.id, !task.isDone),
+                ),
+              IconButton(
+                tooltip: 'Editar',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () {
+                  if (event != null) {
+                    onEditEvent(event);
+                  } else if (task != null) {
+                    onEditTask(task);
+                  }
+                },
+              ),
+              IconButton(
+                tooltip: 'Excluir',
+                icon: const Icon(Icons.delete_outline_rounded, color: AppColors.expense),
+                onPressed: () async {
+                  if (event != null) {
+                    await nexoStore.deleteEvent(event.id);
+                  } else if (task != null) {
+                    await nexoStore.deleteTask(task.id);
+                  }
+                  if (context.mounted) Navigator.pop(context);
+                },
+              ),
+            ],
+          ),
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 740),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(22),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              decoration: (task?.isDone ?? false) ? TextDecoration.lineThrough : null,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              if (event != null) ...[
+                                _DetailBadge(
+                                  icon: Icons.calendar_today_rounded,
+                                  label: AppFormatters.shortDate(event.date),
+                                  background: softBg,
+                                ),
+                                _DetailBadge(
+                                  icon: Icons.access_time_rounded,
+                                  label: event.time ?? '$defaultMorning (auto)',
+                                  background: softBg,
+                                ),
+                                _DetailBadge(
+                                  icon: Icons.repeat_rounded,
+                                  label: 'Repetição: ${event.recurrence}',
+                                  background: softBg,
+                                ),
+                              ],
+                              if (task != null) ...[
+                                _DetailBadge(
+                                  icon: Icons.flag_outlined,
+                                  label: 'Prioridade ${task.priority}',
+                                  background: softBg,
+                                ),
+                                _DetailBadge(
+                                  icon: Icons.notifications_none_rounded,
+                                  label: task.notifyTime ?? '$defaultMorning (auto)',
+                                  background: softBg,
+                                ),
+                                if (task.dueDate != null)
+                                  _DetailBadge(
+                                    icon: Icons.event_outlined,
+                                    label: 'Prazo: ${AppFormatters.shortDate(task.dueDate!)}',
+                                    background: softBg,
+                                  ),
+                                _DetailBadge(
+                                  icon: task.isDone ? Icons.check_circle_rounded : Icons.pending_outlined,
+                                  label: task.isDone ? 'Concluída' : 'Pendente',
+                                  background: softBg,
+                                ),
+                              ],
+                            ],
+                          ),
+                          if (customSlots.isNotEmpty) ...[
+                            const SizedBox(height: 18),
+                            const Text(
+                              'Alertas personalizados',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: customSlots.map((slot) {
+                                final parsed = DateTime.tryParse(slot.date);
+                                final dLabel = parsed != null ? AppFormatters.dayMonth(parsed) : slot.date;
+                                return Chip(
+                                  avatar: const Icon(
+                                    Icons.notifications_active_outlined,
+                                    size: 16,
+                                    color: AppColors.primary,
+                                  ),
+                                  label: Text('$dLabel às ${slot.time}', style: const TextStyle(fontSize: 13)),
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(22),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Descrição',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          if (description.trim().isEmpty)
+                            const Text(
+                              'Nenhuma descrição informada.',
+                              style: TextStyle(color: AppColors.textSecondary, fontStyle: FontStyle.italic),
+                            )
+                          else
+                            NexoMarkdownView(data: description),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _DetailBadge extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color background;
+
+  const _DetailBadge({
+    required this.icon,
+    required this.label,
+    required this.background,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: AppColors.primary),
+          const SizedBox(width: 6),
+          Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        ],
+      ),
     );
   }
 }
