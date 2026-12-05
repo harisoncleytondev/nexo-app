@@ -4,6 +4,7 @@ import '../state/nexo_store.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/empty_state_view.dart';
+import '../widgets/hold_action_menu.dart';
 
 class AgendaTasksScreen extends StatefulWidget {
   const AgendaTasksScreen({super.key});
@@ -37,14 +38,21 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
     );
   }
 
-  void _showAddBottomSheet() {
-    final isAgenda = _tabController.index == 0;
-    final titleCtrl = TextEditingController();
-    final descCtrl = TextEditingController();
-    DateTime pickedDate = _selectedDate;
+  void _showAddOrEditSheet({AgendaEvent? existingEvent, TodoTask? existingTask}) {
+    final isAgenda = existingEvent != null || (existingTask == null && _tabController.index == 0);
+    final titleCtrl = TextEditingController(text: existingEvent?.title ?? existingTask?.title ?? '');
+    final descCtrl = TextEditingController(text: existingEvent?.description ?? existingTask?.description ?? '');
+    DateTime pickedDate = existingEvent?.date ?? existingTask?.dueDate ?? _selectedDate;
+
+    final existingTimeStr = existingEvent?.time ?? existingTask?.notifyTime;
     TimeOfDay? pickedTime;
-    String priority = 'Média';
-    String recurrence = 'Nenhuma';
+    if (existingTimeStr != null && existingTimeStr.contains(':')) {
+      final parts = existingTimeStr.split(':');
+      pickedTime = TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
+    }
+
+    String priority = existingTask?.priority ?? 'Média';
+    String recurrence = existingEvent?.recurrence ?? 'Nenhuma';
 
     showModalBottomSheet(
       context: context,
@@ -62,7 +70,9 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    isAgenda ? 'Novo compromisso' : 'Nova tarefa',
+                    isAgenda
+                        ? (existingEvent != null ? 'Editar compromisso' : 'Novo compromisso')
+                        : (existingTask != null ? 'Editar tarefa' : 'Nova tarefa'),
                     style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 18),
@@ -142,27 +152,38 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
                           : '${pickedTime!.hour.toString().padLeft(2, '0')}:${pickedTime!.minute.toString().padLeft(2, '0')}';
 
                       if (isAgenda) {
-                        nexoStore.addEvent(AgendaEvent(
-                          id: 'ev_${DateTime.now().millisecondsSinceEpoch}',
+                        final ev = AgendaEvent(
+                          id: existingEvent?.id ?? 'ev_${DateTime.now().millisecondsSinceEpoch}',
                           title: title,
                           date: pickedDate,
                           time: timeStr,
                           description: descCtrl.text.trim(),
                           recurrence: recurrence,
-                        ));
+                        );
+                        if (existingEvent != null) {
+                          nexoStore.updateEvent(ev);
+                        } else {
+                          nexoStore.addEvent(ev);
+                        }
                       } else {
-                        nexoStore.addTask(TodoTask(
-                          id: 'tk_${DateTime.now().millisecondsSinceEpoch}',
+                        final tk = TodoTask(
+                          id: existingTask?.id ?? 'tk_${DateTime.now().millisecondsSinceEpoch}',
                           title: title,
                           description: descCtrl.text.trim(),
                           priority: priority,
                           dueDate: pickedDate,
                           notifyTime: timeStr,
-                        ));
+                          isDone: existingTask?.isDone ?? false,
+                        );
+                        if (existingTask != null) {
+                          nexoStore.updateTask(tk);
+                        } else {
+                          nexoStore.addTask(tk);
+                        }
                       }
                       Navigator.pop(ctx);
                     },
-                    child: const Text('Salvar'),
+                    child: Text((existingEvent != null || existingTask != null) ? 'Salvar alterações' : 'Salvar'),
                   ),
                 ],
               ),
@@ -235,7 +256,7 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
                 Padding(
                   padding: const EdgeInsets.only(left: 8),
                   child: ElevatedButton.icon(
-                    onPressed: _showAddBottomSheet,
+                    onPressed: () => _showAddOrEditSheet(),
                     icon: const Icon(Icons.add_rounded, size: 18),
                     label: const Text('Adicionar'),
                   ),
@@ -258,7 +279,7 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
               : FloatingActionButton(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
-                  onPressed: _showAddBottomSheet,
+                  onPressed: () => _showAddOrEditSheet(),
                   child: const Icon(Icons.add_rounded),
                 ),
           body: Align(
@@ -268,7 +289,6 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
               child: TabBarView(
                 controller: _tabController,
                 children: [
-                  // TAB 0: AGENDA
                   Padding(
                     padding: EdgeInsets.fromLTRB(isWide ? 28 : 20, 20, isWide ? 28 : 20, 32),
                     child: isWide
@@ -308,8 +328,6 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
                             ],
                           ),
                   ),
-
-                  // TAB 1: TAREFAS
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -350,7 +368,7 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
                                 title: 'Nenhuma tarefa encontrada',
                                 subtitle: 'Crie tarefas com horário específico ou lembrete automático às $defaultMorning.',
                                 actionLabel: 'Nova tarefa',
-                                onAction: _showAddBottomSheet,
+                                onAction: () => _showAddOrEditSheet(),
                               )
                             : ListView(
                                 padding: EdgeInsets.fromLTRB(isWide ? 28 : 20, 10, isWide ? 28 : 20, 48),
@@ -369,54 +387,54 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
 
                                         return Column(
                                           children: [
-                                            Padding(
-                                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                              child: Row(
-                                                children: [
-                                                  Checkbox(
-                                                    activeColor: AppColors.primary,
-                                                    value: task.isDone,
-                                                    onChanged: (v) => nexoStore.toggleTask(task.id, v ?? false),
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Expanded(
-                                                    child: Column(
-                                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                                      children: [
-                                                        Text(
-                                                          task.title,
-                                                          style: TextStyle(
-                                                            fontWeight: FontWeight.w600,
-                                                            fontSize: 15,
-                                                            decoration: task.isDone ? TextDecoration.lineThrough : null,
+                                            HoldActionMenu(
+                                              title: task.title,
+                                              onTap: () => nexoStore.toggleTask(task.id, !task.isDone),
+                                              onEdit: () => _showAddOrEditSheet(existingTask: task),
+                                              onDelete: () => nexoStore.deleteTask(task.id),
+                                              child: Padding(
+                                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                                child: Row(
+                                                  children: [
+                                                    Checkbox(
+                                                      activeColor: AppColors.primary,
+                                                      value: task.isDone,
+                                                      onChanged: (v) => nexoStore.toggleTask(task.id, v ?? false),
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                        children: [
+                                                          Text(
+                                                            task.title,
+                                                            style: TextStyle(
+                                                              fontWeight: FontWeight.w600,
+                                                              fontSize: 15,
+                                                              decoration: task.isDone ? TextDecoration.lineThrough : null,
+                                                            ),
                                                           ),
-                                                        ),
-                                                        const SizedBox(height: 3),
-                                                        Text(
-                                                          'Alerta às ${task.notifyTime ?? defaultMorning}${task.description.isNotEmpty ? '  •  ${task.description}' : ''}',
-                                                          style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                                                        ),
-                                                      ],
+                                                          const SizedBox(height: 3),
+                                                          Text(
+                                                            'Alerta às ${task.notifyTime ?? defaultMorning}${task.description.isNotEmpty ? '  •  ${task.description}' : ''}',
+                                                            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                                                          ),
+                                                        ],
+                                                      ),
                                                     ),
-                                                  ),
-                                                  Container(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                                    decoration: BoxDecoration(
-                                                      color: priColor.withValues(alpha: 0.12),
-                                                      borderRadius: BorderRadius.circular(12),
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                                      decoration: BoxDecoration(
+                                                        color: priColor.withValues(alpha: 0.12),
+                                                        borderRadius: BorderRadius.circular(12),
+                                                      ),
+                                                      child: Text(
+                                                        task.priority,
+                                                        style: TextStyle(color: priColor, fontSize: 12, fontWeight: FontWeight.w700),
+                                                      ),
                                                     ),
-                                                    child: Text(
-                                                      task.priority,
-                                                      style: TextStyle(color: priColor, fontSize: 12, fontWeight: FontWeight.w700),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 6),
-                                                  IconButton(
-                                                    visualDensity: VisualDensity.compact,
-                                                    icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.textSecondary),
-                                                    onPressed: () => nexoStore.deleteTask(task.id),
-                                                  ),
-                                                ],
+                                                  ],
+                                                ),
                                               ),
                                             ),
                                             if (!isLast) Divider(height: 1, indent: 60, color: Theme.of(context).dividerColor),
@@ -456,7 +474,7 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
               title: 'Dia livre',
               subtitle: 'Nenhum compromisso agendado para esta data.',
               actionLabel: 'Agendar compromisso',
-              onAction: _showAddBottomSheet,
+              onAction: () => _showAddOrEditSheet(),
             ),
           )
         else
@@ -468,36 +486,36 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
                 final isLast = idx == dayEvents.length - 1;
                 return Column(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: const BoxDecoration(color: AppColors.surfaceSoft, shape: BoxShape.circle),
-                            child: const Icon(Icons.event_rounded, color: AppColors.primary, size: 19),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(ev.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                                const SizedBox(height: 3),
-                                Text(
-                                  '${ev.time ?? '$defaultMorning (auto)'}${ev.description.isNotEmpty ? '  •  ${ev.description}' : ''}',
-                                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                                ),
-                              ],
+                    HoldActionMenu(
+                      title: ev.title,
+                      onEdit: () => _showAddOrEditSheet(existingEvent: ev),
+                      onDelete: () => nexoStore.deleteEvent(ev.id),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: const BoxDecoration(color: AppColors.surfaceSoft, shape: BoxShape.circle),
+                              child: const Icon(Icons.event_rounded, color: AppColors.primary, size: 19),
                             ),
-                          ),
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.textSecondary),
-                            onPressed: () => nexoStore.deleteEvent(ev.id),
-                          ),
-                        ],
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(ev.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '${ev.time ?? '$defaultMorning (auto)'}${ev.description.isNotEmpty ? '  •  ${ev.description}' : ''}',
+                                    style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     if (!isLast) Divider(height: 1, indent: 76, color: Theme.of(context).dividerColor),

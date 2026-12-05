@@ -45,18 +45,17 @@ class ReportExportService {
     buffer.writeln('Total Receitas;${totalIncome.toStringAsFixed(2).replaceAll('.', ',')}');
     buffer.writeln('Total Despesas;${totalExpense.toStringAsFixed(2).replaceAll('.', ',')}');
     buffer.writeln('');
-    buffer.writeln('Data;Tipo;Descricao;Categoria;Conta;Forma de Pagamento;Valor (R\$)');
+    buffer.writeln('Data;Tipo;Descricao;Categoria;Forma de Pagamento;Valor (R\$)');
 
     for (final tx in transactions) {
       final typeLabel = switch (tx.type) {
         TransactionType.income => 'Receita',
         TransactionType.expense => 'Despesa',
-        TransactionType.transfer => 'Transferencia',
         TransactionType.invoicePayment => 'Pagamento de Fatura',
       };
       buffer.writeln(
         '${AppFormatters.shortDate(tx.date)};$typeLabel;${tx.title.replaceAll(';', ',')};${tx.category};'
-        '${nexoStore.accountName(tx.accountId)};${tx.paymentMethod};${tx.amount.toStringAsFixed(2).replaceAll('.', ',')}',
+        '${tx.paymentMethod};${tx.amount.toStringAsFixed(2).replaceAll('.', ',')}',
       );
     }
 
@@ -105,7 +104,6 @@ class ReportExportService {
       TextCellValue('Tipo'),
       TextCellValue('Descrição'),
       TextCellValue('Categoria'),
-      TextCellValue('Conta'),
       TextCellValue('Pagamento'),
       TextCellValue('Valor (R\$)'),
     ]);
@@ -114,7 +112,6 @@ class ReportExportService {
       final typeLabel = switch (tx.type) {
         TransactionType.income => 'Receita',
         TransactionType.expense => 'Despesa',
-        TransactionType.transfer => 'Transferência',
         TransactionType.invoicePayment => 'Quit. Fatura',
       };
       txSheet.appendRow([
@@ -122,7 +119,6 @@ class ReportExportService {
         TextCellValue(typeLabel),
         TextCellValue(tx.title),
         TextCellValue(tx.category),
-        TextCellValue(nexoStore.accountName(tx.accountId)),
         TextCellValue(tx.paymentMethod),
         DoubleCellValue(tx.amount),
       ]);
@@ -197,14 +193,14 @@ class ReportExportService {
             pw.Text('Nenhuma movimentacao registrada neste filtro.')
           else
             pw.TableHelper.fromTextArray(
-              headers: ['Data', 'Descricao', 'Categoria', 'Conta', 'Valor'],
+              headers: ['Data', 'Descricao', 'Categoria', 'Pagamento', 'Valor'],
               data: transactions.take(40).map((tx) {
-                final sign = tx.isIncome ? '+' : (tx.isTransfer ? '~' : '-');
+                final sign = tx.isIncome ? '+' : '-';
                 return [
                   AppFormatters.shortDate(tx.date),
                   tx.title,
                   tx.category,
-                  nexoStore.accountName(tx.accountId),
+                  tx.paymentMethod,
                   '$sign ${AppFormatters.currency(tx.amount)}',
                 ];
               }).toList(),

@@ -23,7 +23,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
   final TextEditingController _editDescCtrl = TextEditingController();
   final TextEditingController _editAmountCtrl = TextEditingController();
   String _editCategory = 'Alimentação';
-  String _editAccount = 'acc_nubank';
   String _editDate = '2026-12-05';
   String? _editTime;
   bool _hasPreview = false;
@@ -140,7 +139,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
         amountCents: cents,
         type: _editIntent == 'receita' ? TransactionType.income : TransactionType.expense,
         paymentMethod: 'Pix',
-        accountId: _editAccount,
         date: parsedDate,
       ));
     } else if (_editIntent == 'agenda') {
@@ -228,27 +226,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
                                     ),
                                     if (_editIntent == 'despesa' || _editIntent == 'receita') ...[
                                       const SizedBox(height: 12),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: TextField(
-                                              controller: _editAmountCtrl,
-                                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                              decoration: const InputDecoration(labelText: 'Valor (R\$)'),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: DropdownButtonFormField<String>(
-                                              initialValue: _editAccount,
-                                              decoration: const InputDecoration(labelText: 'Conta'),
-                                              items: nexoStore.accounts
-                                                  .map((a) => DropdownMenuItem(value: a.id, child: Text(a.name)))
-                                                  .toList(),
-                                              onChanged: (v) => setState(() => _editAccount = v ?? _editAccount),
-                                            ),
-                                          ),
-                                        ],
+                                      TextField(
+                                        controller: _editAmountCtrl,
+                                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                        decoration: const InputDecoration(labelText: 'Valor (R\$)'),
                                       ),
                                     ],
                                     const SizedBox(height: 12),

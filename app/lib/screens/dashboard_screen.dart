@@ -4,6 +4,7 @@ import '../state/nexo_store.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/empty_state_view.dart';
+import '../widgets/hold_action_menu.dart';
 import 'new_transaction_screen.dart';
 import 'settings_screen.dart';
 
@@ -22,134 +23,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   String _mask(String formatted) => _hideValues ? 'R\$ ••••••' : formatted;
 
-  void _openAccountsSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => ListenableBuilder(
-        listenable: nexoStore,
-        builder: (ctx, _) {
-          final activeAccounts = nexoStore.accounts.where((a) => a.isActive).toList();
-          return Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 500),
-              child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('Saldos por Conta', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                        TextButton.icon(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            _openNewAccountSheet(context);
-                          },
-                          icon: const Icon(Icons.add_rounded, size: 18),
-                          label: const Text('Nova conta'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    ...activeAccounts.map((acc) {
-                      final bal = nexoStore.accountBalanceCents(acc.id);
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(acc.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                                Text(acc.type, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
-                              ],
-                            ),
-                            Text(
-                              _mask(AppFormatters.currencyFromCents(bal)),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 16,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
+  void _openEditInitialBalanceSheet(BuildContext context) {
+    final ctrl = TextEditingController(
+      text: (nexoStore.initialBalanceCents / 100.0).toStringAsFixed(2).replaceAll('.', ','),
     );
-  }
-
-  void _openNewAccountSheet(BuildContext context) {
-    final nameCtrl = TextEditingController();
-    final initialCtrl = TextEditingController(text: '0,00');
-    String type = 'Conta Corrente';
-
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Center(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(28, 28, 28, MediaQuery.of(ctx).viewInsets.bottom + 28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text('Adicionar Conta', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 18),
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Nome (ex: Itaú, Carteira)'),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: type,
-                    decoration: const InputDecoration(labelText: 'Tipo'),
-                    items: ['Conta Corrente', 'Poupança', 'Reserva', 'Dinheiro']
-                        .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                        .toList(),
-                    onChanged: (v) => setModalState(() => type = v ?? type),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: initialCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Saldo inicial (R\$)'),
-                  ),
-                  const SizedBox(height: 20),
-                  ElevatedButton(
-                    onPressed: () {
-                      final name = nameCtrl.text.trim();
-                      if (name.isEmpty) return;
-                      nexoStore.addAccount(AccountWallet(
-                        id: 'acc_${DateTime.now().millisecondsSinceEpoch}',
-                        name: name,
-                        type: type,
-                        initialBalanceCents: AppFormatters.parseToCents(initialCtrl.text),
-                      ));
-                      Navigator.pop(ctx);
-                    },
-                    child: const Text('Salvar conta'),
-                  ),
-                ],
-              ),
+      builder: (ctx) => Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(28, 28, 28, MediaQuery.of(ctx).viewInsets.bottom + 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Ajustar saldo inicial', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 8),
+                const Text(
+                  'O saldo atual do aplicativo é calculado automaticamente somando receitas e subtraindo despesas a partir do saldo inicial.',
+                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: ctrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Saldo inicial (R\$)'),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: () {
+                    nexoStore.setInitialBalanceCents(AppFormatters.parseToCents(ctrl.text));
+                    Navigator.pop(ctx);
+                  },
+                  child: const Text('Salvar saldo'),
+                ),
+              ],
             ),
           ),
         ),
@@ -163,7 +75,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       listenable: nexoStore,
       builder: (context, _) {
         final isWide = MediaQuery.of(context).size.width >= 900;
-        final balanceCents = nexoStore.consolidatedBalanceCents;
+        final balanceCents = nexoStore.unifiedBalanceCents;
         final projectedCents = nexoStore.projectedBalanceCents;
         final decIncomeCents = nexoStore.incomeForMonthCents(2026, 12);
         final decExpenseCents = nexoStore.consumptionExpenseForMonthCents(2026, 12);
@@ -173,11 +85,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final totalCatExp = byCategory.values.fold(0.0, (s, v) => s + v);
 
         final upcomingBills = nexoStore.billObligations
-            .where((b) => b.status != BillStatus.paid && b.status != BillStatus.canceled)
+            .where((b) => b.isActive && b.status != BillStatus.paid && b.status != BillStatus.canceled)
             .toList()
           ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
-
-        final activeAccountCount = nexoStore.accounts.where((a) => a.isActive).length;
 
         return Scaffold(
           appBar: AppBar(
@@ -232,27 +142,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: ListView(
                 padding: EdgeInsets.fromLTRB(isWide ? 28 : 20, 8, isWide ? 28 : 20, 48),
                 children: [
-                  // TOP HERO SECTION: 1 Bold Balance Card + Calm Monthly Summary
                   if (isWide)
                     IntrinsicHeight(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(flex: 6, child: _buildBalanceHero(context, balanceCents, projectedCents, activeAccountCount)),
+                          Expanded(flex: 6, child: _buildBalanceHero(context, balanceCents, projectedCents)),
                           const SizedBox(width: 20),
                           Expanded(flex: 5, child: _buildMonthlyPulse(decIncomeCents, decExpenseCents, openInvCents)),
                         ],
                       ),
                     )
                   else ...[
-                    _buildBalanceHero(context, balanceCents, projectedCents, activeAccountCount),
+                    _buildBalanceHero(context, balanceCents, projectedCents),
                     const SizedBox(height: 16),
                     _buildMonthlyPulse(decIncomeCents, decExpenseCents, openInvCents),
                   ],
-
                   const SizedBox(height: 28),
-
-                  // BOTTOM SECTION: Categories + Upcoming Commitments with generous breathing space
                   if (isWide)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -276,7 +182,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildBalanceHero(BuildContext context, int balanceCents, int projectedCents, int accountCount) {
+  Widget _buildBalanceHero(BuildContext context, int balanceCents, int projectedCents) {
     return Container(
       padding: const EdgeInsets.all(26),
       decoration: BoxDecoration(
@@ -294,19 +200,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Saldo consolidado', style: TextStyle(color: Colors.white70, fontSize: 14.5)),
+              const Text('Saldo atual', style: TextStyle(color: Colors.white70, fontSize: 14.5)),
               InkWell(
                 borderRadius: BorderRadius.circular(20),
-                onTap: () => _openAccountsSheet(context),
+                onTap: () => _openEditInitialBalanceSheet(context),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Text(
-                    '$accountCount contas >',
-                    style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+                  child: const Text(
+                    'Ajustar saldo',
+                    style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
@@ -512,9 +418,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             children: [
                               Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
                               const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(cat, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-                              ),
+                              Expanded(child: Text(cat, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500))),
                               Text(
                                 '$pct%',
                                 style: const TextStyle(
@@ -580,47 +484,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                 return Column(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 11),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(bill.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
-                                const SizedBox(height: 2),
-                                Text(
-                                  isOverdue
-                                      ? 'Atrasada (${AppFormatters.dayMonth(bill.dueDate)})'
-                                      : 'Vence dia ${AppFormatters.dayMonth(bill.dueDate)}',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: isOverdue ? AppColors.expense : AppColors.textSecondary,
+                    HoldActionMenu(
+                      title: bill.title,
+                      onDelete: () => nexoStore.deleteBillObligation(bill.id),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(bill.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    isOverdue
+                                        ? 'Atrasada (${AppFormatters.dayMonth(bill.dueDate)})'
+                                        : 'Vence dia ${AppFormatters.dayMonth(bill.dueDate)}',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: isOverdue ? AppColors.expense : AppColors.textSecondary,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                          Text(
-                            _mask(AppFormatters.currencyFromCents(bill.amountCents)),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14.5,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                            Text(
+                              _mask(AppFormatters.currencyFromCents(bill.amountCents)),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14.5,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          TextButton(
-                            onPressed: () {
-                              nexoStore.payObligation(bill.id, bill.accountId);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Conta "${bill.title}" paga!')),
-                              );
-                            },
-                            child: const Text('Pagar'),
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            TextButton(
+                              onPressed: () {
+                                nexoStore.payObligation(bill.id);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Conta "${bill.title}" paga!')),
+                                );
+                              },
+                              child: const Text('Pagar'),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     if (!isLast) Divider(height: 1, color: Theme.of(context).dividerColor),

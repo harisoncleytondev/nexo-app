@@ -83,7 +83,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _openCategoriesAndAccountsSheet() {
+  void _openCategoriesSheet() {
     final catCtrl = TextEditingController();
     bool isIncomeCat = false;
 
@@ -102,20 +102,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('Contas e Categorias', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 14),
-                  ...nexoStore.accounts.map((acc) => SwitchListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(acc.name),
-                        subtitle: Text(AppFormatters.currencyFromCents(nexoStore.accountBalanceCents(acc.id))),
-                        value: acc.isActive,
-                        onChanged: (v) {
-                          nexoStore.toggleAccountActive(acc.id, v);
-                          setModalState(() {});
-                        },
-                      )),
-                  const Divider(height: 24),
+                  const Text('Categorias personalizadas', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 16),
                   Row(
                     children: [
                       Expanded(
@@ -478,10 +466,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         Divider(height: 1, indent: 56, color: Theme.of(context).dividerColor),
                         _GroupedRow(
-                          icon: Icons.account_balance_wallet_outlined,
-                          title: 'Contas e categorias',
-                          trailingText: '${nexoStore.accounts.length} contas',
-                          onTap: _openCategoriesAndAccountsSheet,
+                          icon: Icons.local_offer_outlined,
+                          title: 'Categorias',
+                          trailingText: '${nexoStore.categories.length} ativas',
+                          onTap: _openCategoriesSheet,
                         ),
                         Divider(height: 1, indent: 56, color: Theme.of(context).dividerColor),
                         _GroupedRow(
