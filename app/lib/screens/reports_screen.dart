@@ -14,17 +14,106 @@ class ReportsScreen extends StatefulWidget {
 }
 
 class _ReportsScreenState extends State<ReportsScreen> {
-  int _periodIndex = 0;
+  int _periodIndex = 0; // 0: Mensal, 1: Trimestral, 2: Anual
   ChartType _chartType = ChartType.bar;
+  int _selectedYear = 2026;
+  int _selectedMonth = 12;
+  int _selectedQuarter = 4;
+
+  static const _monthNames = [
+    '', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+  ];
+
+  void _prevPeriod() {
+    setState(() {
+      if (_periodIndex == 0) {
+        if (_selectedMonth == 1) {
+          _selectedMonth = 12;
+          _selectedYear--;
+        } else {
+          _selectedMonth--;
+        }
+      } else if (_periodIndex == 1) {
+        if (_selectedQuarter == 1) {
+          _selectedQuarter = 4;
+          _selectedYear--;
+        } else {
+          _selectedQuarter--;
+        }
+      } else {
+        _selectedYear--;
+      }
+    });
+  }
+
+  void _nextPeriod() {
+    setState(() {
+      if (_periodIndex == 0) {
+        if (_selectedMonth == 12) {
+          _selectedMonth = 1;
+          _selectedYear++;
+        } else {
+          _selectedMonth++;
+        }
+      } else if (_periodIndex == 1) {
+        if (_selectedQuarter == 4) {
+          _selectedQuarter = 1;
+          _selectedYear++;
+        } else {
+          _selectedQuarter++;
+        }
+      } else {
+        _selectedYear++;
+      }
+    });
+  }
+
+  String get _periodTitle {
+    if (_periodIndex == 0) return '${_monthNames[_selectedMonth]} de $_selectedYear';
+    if (_periodIndex == 1) return '$_selectedQuarterº Trimestre $_selectedYear';
+    return 'Ano $_selectedYear';
+  }
+
+  List<TransactionItem> _filterByPeriod(List<TransactionItem> all) {
+    return all.where((t) {
+      if (t.date.year != _selectedYear) return false;
+      if (_periodIndex == 0) return t.date.month == _selectedMonth;
+      if (_periodIndex == 1) {
+        final q = ((t.date.month - 1) ~/ 3) + 1;
+        return q == _selectedQuarter;
+      }
+      return true;
+    }).toList();
+  }
+
+  void _exportReport(String format) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.primary,
+        content: Text('Relatório "$_periodTitle" exportado em $format com sucesso!'),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: nexoStore,
       builder: (context, _) {
-        final byCategory = nexoStore.expenseByCategory;
-        final totalExpense = nexoStore.totalExpense;
-        final entries = byCategory.entries.toList();
+        final periodItems = _filterByPeriod(nexoStore.transactions);
+        final expenses = periodItems.where((t) => !t.isIncome).toList();
+        final incomes = periodItems.where((t) => t.isIncome).toList();
+
+        final totalExp = expenses.fold(0.0, (s, t) => s + t.amount);
+        final totalInc = incomes.fold(0.0, (s, t) => s + t.amount);
+
+        final byCat = <String, double>{};
+        for (final e in expenses) {
+          byCat[e.category] = (byCat[e.category] ?? 0.0) + e.amount;
+        }
+        final entries = byCat.entries.toList();
 
         return Scaffold(
           appBar: AppBar(
@@ -45,8 +134,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
               const SizedBox(height: 16),
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Tipo de gráfico:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  IconButton(icon: const Icon(Icons.chevron_left_rounded), onPressed: _prevPeriod),
+                  Text(_periodTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  IconButton(icon: const Icon(Icons.chevron_right_rounded), onPressed: _nextPeriod),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Text('Gráfico:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                   const SizedBox(width: 10),
                   _ChipButton(label: 'Barras', selected: _chartType == ChartType.bar, onTap: () => setState(() => _chartType = ChartType.bar)),
                   const SizedBox(width: 6),
@@ -55,13 +153,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   _ChipButton(label: 'Pizza', selected: _chartType == ChartType.pie, onTap: () => setState(() => _chartType = ChartType.pie)),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               if (entries.isEmpty)
                 const Card(
                   child: EmptyStateView(
                     icon: Icons.bar_chart_rounded,
-                    title: 'Sem dados para o gráfico',
-                    subtitle: 'Registre despesas para visualizar os gráficos por categoria.',
+                    title: 'Sem despesas neste período',
+                    subtitle: 'Altere o mês/período acima ou registre novas despesas.',
                   ),
                 )
               else
@@ -71,14 +169,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     child: Column(
                       children: [
                         SizedBox(
-                          height: 210,
+                          height: 220,
                           width: double.infinity,
                           child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 250),
+                            duration: const Duration(milliseconds: 240),
                             child: CustomPaint(
-                              key: ValueKey(_chartType),
-                              size: const Size(double.infinity, 210),
-                              painter: _ReportChartPainter(entries: entries, type: _chartType),
+                              key: ValueKey('${_chartType.name}_$_periodTitle'),
+                              size: const Size(double.infinity, 220),
+                              painter: _PolishedChartPainter(entries: entries, type: _chartType),
                             ),
                           ),
                         ),
@@ -103,28 +201,72 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ),
                 ),
               const SizedBox(height: 16),
-              Card(
-                color: AppColors.surfaceSoft,
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Despesas totais', style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
-                          const SizedBox(height: 4),
-                          Text('R\$ ${totalExpense.toStringAsFixed(2).replaceAll('.', ',')}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                        ],
+              Row(
+                children: [
+                  Expanded(
+                    child: Card(
+                      color: AppColors.incomeSoft,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Receitas no período', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                            const SizedBox(height: 4),
+                            Text('R\$ ${totalInc.toStringAsFixed(2).replaceAll('.', ',')}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.income)),
+                          ],
+                        ),
                       ),
-                      Text(
-                        '${entries.length} categorias',
-                        style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700, fontSize: 14),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Card(
+                      color: AppColors.expenseSoft,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Despesas no período', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                            const SizedBox(height: 4),
+                            Text('R\$ ${totalExp.toStringAsFixed(2).replaceAll('.', ',')}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.expense)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text('Exportar relatório', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _exportReport('CSV (Planilha)'),
+                      icon: const Icon(Icons.table_chart_outlined, size: 18),
+                      label: const Text('CSV'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _exportReport('XLSX (Excel)'),
+                      icon: const Icon(Icons.grid_on_rounded, size: 18),
+                      label: const Text('XLSX'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () => _exportReport('PDF (Resumo)'),
+                      icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                      label: const Text('PDF'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -142,37 +284,63 @@ const _palette = [
   AppColors.expense,
 ];
 
-class _ReportChartPainter extends CustomPainter {
+class _PolishedChartPainter extends CustomPainter {
   final List<MapEntry<String, double>> entries;
   final ChartType type;
 
-  _ReportChartPainter({required this.entries, required this.type});
+  _PolishedChartPainter({required this.entries, required this.type});
 
   @override
   void paint(Canvas canvas, Size size) {
     final maxVal = entries.map((e) => e.value).reduce(math.max);
     if (maxVal <= 0) return;
 
+    const leftPad = 48.0;
+    const bottomPad = 24.0;
+    final chartW = size.width - leftPad;
+    final chartH = size.height - bottomPad;
+
+    if (type != ChartType.pie) {
+      final gridPaint = Paint()
+        ..color = AppColors.border
+        ..strokeWidth = 0.8;
+      for (var i = 0; i <= 3; i++) {
+        final y = chartH * (i / 3);
+        canvas.drawLine(Offset(leftPad, y), Offset(size.width, y), gridPaint);
+        final val = (maxVal * (1 - i / 3)).round();
+        final tp = TextPainter(
+          text: TextSpan(text: 'R\$$val', style: const TextStyle(color: AppColors.textSecondary, fontSize: 10)),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, Offset(0, y - 6));
+      }
+    }
+
     if (type == ChartType.bar) {
-      final barWidth = math.min(40.0, (size.width / entries.length) * 0.55);
-      final step = size.width / entries.length;
+      final barW = math.min(38.0, (chartW / entries.length) * 0.55);
+      final step = chartW / entries.length;
       for (var i = 0; i < entries.length; i++) {
-        final h = (entries[i].value / maxVal) * (size.height - 24);
-        final x = step * i + (step - barWidth) / 2;
-        final y = size.height - h;
-        final paint = Paint()..color = _palette[i % _palette.length];
+        final h = (entries[i].value / maxVal) * (chartH - 12);
+        final x = leftPad + step * i + (step - barW) / 2;
+        final y = chartH - h;
         canvas.drawRRect(
-          RRect.fromRectAndRadius(Rect.fromLTWH(x, y, barWidth, h), const Radius.circular(8)),
-          paint,
+          RRect.fromRectAndRadius(Rect.fromLTWH(x, y, barW, h), const Radius.circular(8)),
+          Paint()..color = _palette[i % _palette.length],
         );
+        final label = entries[i].key.length > 7 ? '${entries[i].key.substring(0, 6)}.' : entries[i].key;
+        final tp = TextPainter(
+          text: TextSpan(text: label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 10)),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, Offset(x + (barW - tp.width) / 2, chartH + 6));
       }
     } else if (type == ChartType.line) {
       final path = Path();
-      final step = entries.length > 1 ? size.width / (entries.length - 1) : size.width / 2;
+      final step = entries.length > 1 ? chartW / (entries.length - 1) : chartW / 2;
       final points = <Offset>[];
       for (var i = 0; i < entries.length; i++) {
-        final x = entries.length > 1 ? step * i : size.width / 2;
-        final y = size.height - ((entries[i].value / maxVal) * (size.height - 32)) - 12;
+        final x = leftPad + (entries.length > 1 ? step * i : chartW / 2);
+        final y = chartH - ((entries[i].value / maxVal) * (chartH - 16)) - 6;
         points.add(Offset(x, y));
         if (i == 0) {
           path.moveTo(x, y);
@@ -180,34 +348,41 @@ class _ReportChartPainter extends CustomPainter {
           path.lineTo(x, y);
         }
       }
-      final linePaint = Paint()
-        ..color = AppColors.primary
-        ..strokeWidth = 3.2
-        ..style = PaintingStyle.stroke;
-      canvas.drawPath(path, linePaint);
-      for (final p in points) {
-        canvas.drawCircle(p, 5.5, Paint()..color = AppColors.primary);
-        canvas.drawCircle(p, 2.5, Paint()..color = Colors.white);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = AppColors.primary
+          ..strokeWidth = 3.0
+          ..style = PaintingStyle.stroke,
+      );
+      for (var i = 0; i < points.length; i++) {
+        canvas.drawCircle(points[i], 5.5, Paint()..color = AppColors.primary);
+        canvas.drawCircle(points[i], 2.5, Paint()..color = Colors.white);
       }
     } else {
       final total = entries.fold(0.0, (s, e) => s + e.value);
       final center = Offset(size.width / 2, size.height / 2);
-      final radius = math.min(size.width, size.height) * 0.42;
+      final radius = math.min(size.width, size.height) * 0.38;
       var startAngle = -math.pi / 2;
       for (var i = 0; i < entries.length; i++) {
         final sweep = (entries[i].value / total) * 2 * math.pi;
-        final paint = Paint()
-          ..color = _palette[i % _palette.length]
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 28;
-        canvas.drawArc(Rect.fromCircle(center: center, radius: radius), startAngle, sweep, false, paint);
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: radius),
+          startAngle,
+          sweep,
+          false,
+          Paint()
+            ..color = _palette[i % _palette.length]
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 30,
+        );
         startAngle += sweep;
       }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _ReportChartPainter oldDelegate) =>
+  bool shouldRepaint(covariant _PolishedChartPainter oldDelegate) =>
       oldDelegate.type != type || oldDelegate.entries != entries;
 }
 
@@ -233,11 +408,7 @@ class _ChipButton extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: TextStyle(
-            color: selected ? Colors.white : AppColors.textPrimary,
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
-          ),
+          style: TextStyle(color: selected ? Colors.white : AppColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 13),
         ),
       ),
     );

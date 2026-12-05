@@ -12,7 +12,10 @@ class TransactionsScreen extends StatefulWidget {
 }
 
 class _TransactionsScreenState extends State<TransactionsScreen> {
-  int _filterIndex = 0; // 0: Todas, 1: Receitas, 2: Despesas
+  int _typeFilter = 0; // 0: Todas, 1: Receitas, 2: Despesas
+  String _accountFilter = 'Todas';
+  String _categoryFilter = 'Todas';
+  String _paymentFilter = 'Todos';
   String _searchQuery = '';
   bool _showSearch = false;
 
@@ -21,12 +24,20 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     return ListenableBuilder(
       listenable: nexoStore,
       builder: (context, _) {
+        final accounts = ['Todas', ...{...nexoStore.transactions.map((t) => t.account)}];
+        final categories = ['Todas', ...{...nexoStore.transactions.map((t) => t.category)}];
+        final payments = ['Todos', ...{...nexoStore.transactions.map((t) => t.paymentMethod)}];
+
         final filtered = nexoStore.transactions.where((item) {
-          if (_filterIndex == 1 && !item.isIncome) return false;
-          if (_filterIndex == 2 && item.isIncome) return false;
+          if (_typeFilter == 1 && !item.isIncome) return false;
+          if (_typeFilter == 2 && item.isIncome) return false;
+          if (_accountFilter != 'Todas' && item.account != _accountFilter) return false;
+          if (_categoryFilter != 'Todas' && item.category != _categoryFilter) return false;
+          if (_paymentFilter != 'Todos' && item.paymentMethod != _paymentFilter) return false;
           if (_searchQuery.isNotEmpty &&
               !item.title.toLowerCase().contains(_searchQuery.toLowerCase()) &&
-              !item.category.toLowerCase().contains(_searchQuery.toLowerCase())) {
+              !item.category.toLowerCase().contains(_searchQuery.toLowerCase()) &&
+              !item.account.toLowerCase().contains(_searchQuery.toLowerCase())) {
             return false;
           }
           return true;
@@ -38,10 +49,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             title: _showSearch
                 ? TextField(
                     autofocus: true,
-                    decoration: const InputDecoration(
-                      hintText: 'Buscar movimentação...',
-                      border: InputBorder.none,
-                    ),
+                    decoration: const InputDecoration(hintText: 'Buscar por nome, categoria ou conta...', border: InputBorder.none),
                     onChanged: (v) => setState(() => _searchQuery = v),
                   )
                 : const Text('Movimentações', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
@@ -60,14 +68,42 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           body: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
                 child: Row(
                   children: [
-                    _FilterPill(label: 'Todas', selected: _filterIndex == 0, onTap: () => setState(() => _filterIndex = 0)),
+                    _FilterPill(label: 'Todas', selected: _typeFilter == 0, onTap: () => setState(() => _typeFilter = 0)),
                     const SizedBox(width: 8),
-                    _FilterPill(label: 'Receitas', selected: _filterIndex == 1, onTap: () => setState(() => _filterIndex = 1)),
+                    _FilterPill(label: 'Receitas', selected: _typeFilter == 1, onTap: () => setState(() => _typeFilter = 1)),
                     const SizedBox(width: 8),
-                    _FilterPill(label: 'Despesas', selected: _filterIndex == 2, onTap: () => setState(() => _filterIndex = 2)),
+                    _FilterPill(label: 'Despesas', selected: _typeFilter == 2, onTap: () => setState(() => _typeFilter = 2)),
+                  ],
+                ),
+              ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+                child: Row(
+                  children: [
+                    _DropdownFilter(
+                      label: 'Conta',
+                      value: _accountFilter,
+                      items: accounts,
+                      onChanged: (v) => setState(() => _accountFilter = v ?? 'Todas'),
+                    ),
+                    const SizedBox(width: 8),
+                    _DropdownFilter(
+                      label: 'Categoria',
+                      value: _categoryFilter,
+                      items: categories,
+                      onChanged: (v) => setState(() => _categoryFilter = v ?? 'Todas'),
+                    ),
+                    const SizedBox(width: 8),
+                    _DropdownFilter(
+                      label: 'Pagamento',
+                      value: _paymentFilter,
+                      items: payments,
+                      onChanged: (v) => setState(() => _paymentFilter = v ?? 'Todos'),
+                    ),
                   ],
                 ),
               ),
@@ -76,11 +112,15 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     ? EmptyStateView(
                         icon: Icons.receipt_long_rounded,
                         title: 'Nenhuma movimentação encontrada',
-                        subtitle: 'Tente outro filtro ou registre uma nova movimentação agora.',
-                        actionLabel: 'Nova Despesa',
-                        onAction: () => Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const NewTransactionScreen()),
-                        ),
+                        subtitle: 'Ajuste os filtros ou registre uma nova movimentação.',
+                        actionLabel: 'Limpar filtros',
+                        onAction: () => setState(() {
+                          _typeFilter = 0;
+                          _accountFilter = 'Todas';
+                          _categoryFilter = 'Todas';
+                          _paymentFilter = 'Todos';
+                          _searchQuery = '';
+                        }),
                       )
                     : ListView.builder(
                         padding: const EdgeInsets.all(20),
@@ -97,10 +137,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                               background: Container(
                                 alignment: Alignment.centerRight,
                                 padding: const EdgeInsets.only(right: 20),
-                                decoration: BoxDecoration(
-                                  color: AppColors.expenseSoft,
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
+                                decoration: BoxDecoration(color: AppColors.expenseSoft, borderRadius: BorderRadius.circular(16)),
                                 child: const Icon(Icons.delete_outline_rounded, color: AppColors.expense),
                               ),
                               onDismissed: (_) => nexoStore.deleteTransaction(item.id),
@@ -119,7 +156,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                                   ),
                                 ),
                                 title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                                subtitle: Text('${item.category} • $dateStr • ${item.paymentMethod}', style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                                subtitle: Text(
+                                  '${item.account} • ${item.category} • $dateStr • ${item.paymentMethod}',
+                                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                                ),
                                 trailing: Text(
                                   '${item.isIncome ? '+' : '-'} R\$ $amount',
                                   style: TextStyle(
@@ -136,8 +176,46 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               ),
             ],
           ),
+          floatingActionButton: FloatingActionButton(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const NewTransactionScreen()),
+            ),
+            child: const Icon(Icons.add_rounded),
+          ),
         );
       },
+    );
+  }
+}
+
+class _DropdownFilter extends StatelessWidget {
+  final String label;
+  final String value;
+  final List<String> items;
+  final ValueChanged<String?> onChanged;
+
+  const _DropdownFilter({required this.label, required this.value, required this.items, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: items.contains(value) ? value : items.first,
+          style: const TextStyle(fontSize: 12.5, color: AppColors.textPrimary, fontWeight: FontWeight.w600),
+          items: items.map((e) => DropdownMenuItem(value: e, child: Text('$label: $e'))).toList(),
+          onChanged: onChanged,
+        ),
+      ),
     );
   }
 }
@@ -163,11 +241,7 @@ class _FilterPill extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: TextStyle(
-            color: selected ? Colors.white : AppColors.textPrimary,
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
-          ),
+          style: TextStyle(color: selected ? Colors.white : AppColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 13),
         ),
       ),
     );

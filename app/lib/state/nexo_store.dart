@@ -7,6 +7,7 @@ class TransactionItem {
   final double amount;
   final bool isIncome;
   final String paymentMethod;
+  final String account;
   final DateTime date;
   final String notes;
 
@@ -17,6 +18,7 @@ class TransactionItem {
     required this.amount,
     required this.isIncome,
     required this.paymentMethod,
+    this.account = 'Nubank',
     required this.date,
     this.notes = '',
   });

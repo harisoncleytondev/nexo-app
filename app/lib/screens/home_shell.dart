@@ -138,29 +138,25 @@ class _HomeShellState extends State<HomeShell> {
                       ],
                     ),
             ),
+            if (_sidebarHidden)
+              Container(
+                width: 52,
+                color: AppColors.background,
+                alignment: Alignment.topCenter,
+                padding: const EdgeInsets.only(top: 12),
+                child: IconButton(
+                  tooltip: 'Mostrar barra lateral',
+                  icon: const Icon(Icons.menu_rounded, color: AppColors.primary),
+                  onPressed: () => setState(() => _sidebarHidden = false),
+                ),
+              ),
             Expanded(
-              child: Stack(
-                children: [
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    child: KeyedSubtree(
-                      key: ValueKey(_currentIndex),
-                      child: _screens[_currentIndex],
-                    ),
-                  ),
-                  if (_sidebarHidden)
-                    Positioned(
-                      top: 12,
-                      left: 12,
-                      child: FloatingActionButton.small(
-                        heroTag: 'show_sidebar',
-                        backgroundColor: AppColors.card,
-                        foregroundColor: AppColors.primary,
-                        onPressed: () => setState(() => _sidebarHidden = false),
-                        child: const Icon(Icons.menu_rounded),
-                      ),
-                    ),
-                ],
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                child: KeyedSubtree(
+                  key: ValueKey(_currentIndex),
+                  child: _screens[_currentIndex],
+                ),
               ),
             ),
           ],
