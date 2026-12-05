@@ -1,0 +1,16 @@
+[
+  {"text": "Comprei um pc por 2 mil reais no dia 4 de outubro as 09:5m", "intent": "despesa", "category": "Tecnologia", "amount": 2000.0, "date": "2026-10-04", "time": "09:05"},
+  {"text": "Comprei um notebook por 2 001 reais hj", "intent": "despesa", "category": "Tecnologia", "amount": 2001.0},
+  {"text": "Paguei 2.001 reais no celular", "intent": "despesa", "category": "Tecnologia", "amount": 2001.0},
+  {"text": "Mercado 10,50 no pix", "intent": "despesa", "category": "Alimentação", "amount": 10.5},
+  {"text": "Comprei coca por 10 real as 10 horas no dia 10 de setembro", "intent": "despesa", "category": "Alimentação", "amount": 10.0, "date": "2026-09-10", "time": "10:00"},
+  {"text": "Paguei R$ 1.200,00 de aluguel", "intent": "despesa", "category": "Moradia", "amount": 1200.0},
+  {"text": "Comprei ração 120 pila pro cachorro", "intent": "despesa", "category": "Pets", "amount": 120.0},
+  {"text": "Paguei IPTU 900 reais", "intent": "despesa", "category": "Impostos e Taxas", "amount": 900.0},
+  {"text": "reuniao amanha as 15h", "intent": "agenda", "category": "Compromisso", "time": "15:00"},
+  {"text": "consulta dia 4 de outubro as 9h5", "intent": "agenda", "category": "Compromisso", "date": "2026-10-04", "time": "09:05"},
+  {"text": "lembrar de comprar fralda", "intent": "tarefa", "category": "Tarefa"},
+  {"text": "preciso pagar 120 de luz", "intent": "tarefa", "category": "Tarefa", "amount": 120.0},
+  {"text": "caiu o trampo 800 reais", "intent": "receita", "category": "Freelance", "amount": 800.0},
+  {"text": "recebi 2 mil do salario", "intent": "receita", "category": "Salário", "amount": 2000.0}
+]
