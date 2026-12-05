@@ -8,8 +8,10 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 
@@ -30,12 +32,28 @@ class NotificationReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "nexo_reminders"
+        private const val CHANNEL_ID = "nexo_reminders_v2"
         private const val ALARMS_PREFS = "nexo_alarms"
 
         fun showNotification(context: Context, id: Int, title: String, body: String) {
+            val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            @Suppress("DEPRECATION")
+            val wakeLock = powerManager.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "nexo:notification_wake"
+            )
+            try {
+                wakeLock.acquire(3000L)
+            } catch (_: Exception) {
+            }
+
+            val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val audioAttrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
                 val channel = NotificationChannel(
                     CHANNEL_ID,
                     "Lembretes Nexo",
@@ -43,6 +61,8 @@ class NotificationReceiver : BroadcastReceiver() {
                 ).apply {
                     description = "Notificações de agenda, tarefas e vencimentos"
                     enableVibration(true)
+                    enableLights(true)
+                    setSound(soundUri, audioAttrs)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
                 manager.createNotificationChannel(channel)
@@ -60,16 +80,21 @@ class NotificationReceiver : BroadcastReceiver() {
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
+                .setSound(soundUri)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setContentIntent(contentPendingIntent)
+                .setFullScreenIntent(contentPendingIntent, true)
                 .setAutoCancel(true)
                 .build()
 
             manager.notify(id, notification)
+            try {
+                if (wakeLock.isHeld) wakeLock.release()
+            } catch (_: Exception) {
+            }
         }
 
         fun scheduleAlarm(context: Context, id: Int, triggerAtMillis: Long, title: String, body: String) {
