@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../services/notification_service.dart';
 import '../state/nexo_store.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
@@ -24,18 +23,6 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-  }
-
-  Future<void> _testNativeNotification() async {
-    final pending = nexoStore.tasks.where((t) => !t.isDone).toList();
-    final defaultTime = nexoStore.notificationPrefs.defaultMorningTime;
-    final nextTime = pending.isNotEmpty ? (pending.first.notifyTime ?? defaultTime) : defaultTime;
-    final body = pending.isNotEmpty ? pending.first.title : 'Agenda e tarefas em dia!';
-
-    await NotificationService.showNativeNotification(
-      title: 'Nexo • Lembrete ($nextTime)',
-      body: body,
-    );
   }
 
   void _showAddOrEditSheet({AgendaEvent? existingEvent, TodoTask? existingTask}) {
@@ -246,11 +233,6 @@ class _AgendaTasksScreenState extends State<AgendaTasksScreen> with SingleTicker
                     if (!_showSearch) _searchQuery = '';
                   });
                 },
-              ),
-              IconButton(
-                tooltip: 'Testar notificação do sistema',
-                icon: const Icon(Icons.notifications_none_rounded),
-                onPressed: _testNativeNotification,
               ),
               if (isWide)
                 Padding(

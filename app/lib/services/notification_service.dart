@@ -2,112 +2,158 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import '../state/nexo_store.dart';
 
 class NotificationService {
+  static const MethodChannel _androidChannel = MethodChannel('nexo/notifications');
   static bool _initialized = false;
-  static Timer? _schedulerTimer;
+  static Timer? _nextTimer;
   static final Set<String> _dispatchedKeys = <String>{};
 
   static Future<void> init() async {
     if (_initialized || kIsWeb) return;
     _initialized = true;
-    _startScheduler();
+    nexoStore.addListener(reschedule);
+    reschedule();
   }
 
-  static void _startScheduler() {
-    _schedulerTimer?.cancel();
-    _schedulerTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      checkAndDispatchDueNotifications(DateTime.now());
+  /// Event-driven scheduler: computes the exact next due notification and sets
+  /// a single-shot timer (Windows) or OS AlarmManager alarm (Android) — 0% idle polling.
+  static void reschedule() {
+    if (kIsWeb) return;
+    _nextTimer?.cancel();
+    _nextTimer = null;
+
+    if (!nexoStore.notificationPrefs.enabled) return;
+
+    final now = DateTime.now();
+    final upcoming = _collectUpcomingNotifications(now);
+    if (upcoming.isEmpty) return;
+
+    if (Platform.isAndroid) {
+      for (final item in upcoming.take(20)) {
+        _androidChannel.invokeMethod('scheduleNotification', {
+          'id': item.key.hashCode & 0x7FFFFFFF,
+          'triggerAtMillis': item.when.millisecondsSinceEpoch,
+          'title': item.title,
+          'body': item.body,
+        });
+      }
+      return;
+    }
+
+    // Windows: single-shot timer for the earliest upcoming notification
+    upcoming.sort((a, b) => a.when.compareTo(b.when));
+    final next = upcoming.first;
+    var delay = next.when.difference(now);
+    if (delay.isNegative) delay = Duration.zero;
+    // Cap Dart Timer at 24h; reschedules automatically when it fires
+    if (delay > const Duration(hours: 24)) {
+      delay = const Duration(hours: 24);
+      _nextTimer = Timer(delay, reschedule);
+      return;
+    }
+
+    _nextTimer = Timer(delay, () async {
+      final fireNow = DateTime.now();
+      for (final item in _collectUpcomingNotifications(fireNow)) {
+        if (!item.when.isAfter(fireNow.add(const Duration(seconds: 30))) &&
+            !_dispatchedKeys.contains(item.key)) {
+          _dispatchedKeys.add(item.key);
+          await showNativeNotification(title: item.title, body: item.body);
+        }
+      }
+      reschedule();
     });
   }
 
-  static Future<void> checkAndDispatchDueNotifications(DateTime now) async {
-    if (!nexoStore.notificationPrefs.enabled) return;
-
-    final hhmm = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-    final dayKey = '${now.year}-${now.month}-${now.day}';
+  static List<({String key, DateTime when, String title, String body})> _collectUpcomingNotifications(DateTime now) {
+    final results = <({String key, DateTime when, String title, String body})>[];
     final defaultMorning = nexoStore.notificationPrefs.defaultMorningTime;
 
+    DateTime? parseDateAndTime(DateTime date, String hhmm) {
+      final parts = hhmm.split(':');
+      if (parts.length != 2) return null;
+      final h = int.tryParse(parts[0]);
+      final m = int.tryParse(parts[1]);
+      if (h == null || m == null) return null;
+      return DateTime(date.year, date.month, date.day, h, m);
+    }
+
+    // 1. Agenda Events
     for (final ev in nexoStore.agendaEvents) {
-      final isSameDay = ev.date.year == now.year && ev.date.month == now.month && ev.date.day == now.day;
-      if (!isSameDay) continue;
-      final targetTime = ev.time ?? defaultMorning;
-      final uniqueKey = 'agenda_${ev.id}_${dayKey}_$targetTime';
-      if (targetTime == hhmm && !_dispatchedKeys.contains(uniqueKey)) {
-        _dispatchedKeys.add(uniqueKey);
-        await showNativeNotification(
-          title: 'Nexo Agenda ($targetTime)',
-          body: ev.title,
-        );
+      final hhmm = ev.time ?? defaultMorning;
+      final dt = parseDateAndTime(ev.date, hhmm);
+      if (dt == null) continue;
+      final key = 'agenda_${ev.id}_${dt.year}-${dt.month}-${dt.day}_$hhmm';
+      if (!_dispatchedKeys.contains(key) && dt.isAfter(now.subtract(const Duration(minutes: 1)))) {
+        results.add((key: key, when: dt, title: 'Nexo Agenda ($hhmm)', body: ev.title));
       }
     }
 
+    // 2. Pending Tasks (custom time or 06:00 daily rule)
     for (final task in nexoStore.tasks.where((t) => !t.isDone)) {
-      if (task.dueDate != null) {
-        final dueDay = DateTime(task.dueDate!.year, task.dueDate!.month, task.dueDate!.day);
-        final today = DateTime(now.year, now.month, now.day);
-        if (today.isBefore(dueDay)) continue;
+      final hhmm = task.notifyTime ?? defaultMorning;
+      final baseDate = task.dueDate ?? now;
+      var dt = parseDateAndTime(baseDate, hhmm);
+      if (dt == null) continue;
+      // If no specific due date and today's time already passed, schedule for tomorrow
+      if (task.dueDate == null && dt.isBefore(now.subtract(const Duration(minutes: 1)))) {
+        dt = dt.add(const Duration(days: 1));
       }
-      final targetTime = task.notifyTime ?? defaultMorning;
-      final uniqueKey = 'task_${task.id}_${dayKey}_$targetTime';
-      if (targetTime == hhmm && !_dispatchedKeys.contains(uniqueKey)) {
-        _dispatchedKeys.add(uniqueKey);
-        await showNativeNotification(
-          title: 'Nexo Tarefa Pendente ($targetTime)',
+      final key = 'task_${task.id}_${dt.year}-${dt.month}-${dt.day}_$hhmm';
+      if (!_dispatchedKeys.contains(key) && dt.isAfter(now.subtract(const Duration(minutes: 1)))) {
+        results.add((
+          key: key,
+          when: dt,
+          title: 'Nexo Tarefa ($hhmm)',
           body: '${task.title} • Prioridade ${task.priority}',
-        );
+        ));
       }
     }
 
-    if (hhmm == defaultMorning) {
-      for (final bill in nexoStore.billObligations.where((b) => b.status != BillStatus.paid && b.status != BillStatus.canceled)) {
-        final today = DateTime(now.year, now.month, now.day);
-        final due = DateTime(bill.dueDate.year, bill.dueDate.month, bill.dueDate.day);
-        final diffDays = due.difference(today).inDays;
-
-        final shouldNotifyBefore = diffDays == nexoStore.notificationPrefs.daysBeforeDue;
-        final shouldNotifyDue = diffDays == 0 && nexoStore.notificationPrefs.notifyOnDueDate;
-        final shouldNotifyOverdue = diffDays < 0 && nexoStore.notificationPrefs.notifyOverdue;
-
-        if (shouldNotifyBefore || shouldNotifyDue || shouldNotifyOverdue) {
-          final uniqueKey = 'bill_${bill.id}_$dayKey';
-          if (!_dispatchedKeys.contains(uniqueKey)) {
-            _dispatchedKeys.add(uniqueKey);
-            final statusLabel = diffDays < 0
-                ? 'Conta Atrasada!'
-                : (diffDays == 0 ? 'Vence Hoje!' : 'Vence em $diffDays dias');
-            await showNativeNotification(
-              title: 'Nexo Financeiro • $statusLabel',
-              body: bill.title,
-            );
-          }
-        }
+    // 3. Pending / Overdue Bills
+    for (final bill in nexoStore.billObligations.where((b) =>
+        b.isActive && b.status != BillStatus.paid && b.status != BillStatus.canceled)) {
+      final base = bill.dueDate.subtract(Duration(days: nexoStore.notificationPrefs.daysBeforeDue));
+      final targetDate = base.isBefore(now) ? now : base;
+      final dt = parseDateAndTime(targetDate, defaultMorning);
+      if (dt == null) continue;
+      final key = 'bill_${bill.id}_${dt.year}-${dt.month}-${dt.day}';
+      if (!_dispatchedKeys.contains(key) && dt.isAfter(now.subtract(const Duration(minutes: 1)))) {
+        results.add((key: key, when: dt, title: 'Nexo • Conta a Pagar', body: bill.title));
       }
     }
+
+    return results;
   }
 
   static String _escapeXml(String input) {
     return const HtmlEscape(HtmlEscapeMode.element).convert(input);
   }
 
-  /// Dispatches a real native Windows Toast Notification with default OS notification sound
-  /// via WinRT ToastNotificationManager (zero C++ plugins or Developer Mode symlinks required).
+  /// Dispatches a real native OS notification with sound.
   static Future<void> showNativeNotification({
     required String title,
     required String body,
   }) async {
     if (kIsWeb) return;
+    if (Platform.isAndroid) {
+      await _androidChannel.invokeMethod('showNow', {'title': title, 'body': body});
+      return;
+    }
     if (Platform.isWindows) {
       final safeTitle = _escapeXml(title).replaceAll("'", "''");
       final safeBody = _escapeXml(body).replaceAll("'", "''");
+      const appId = r'{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe';
       final psScript = '''
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > \$null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > \$null
 \$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
 \$xml.LoadXml('<toast><visual><binding template="ToastGeneric"><text>$safeTitle</text><text>$safeBody</text></binding></visual><audio src="ms-winsoundevent:Notification.Default"/></toast>')
 \$toast = [Windows.UI.Notifications.ToastNotification]::new(\$xml)
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show(\$toast)
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('$appId').Show(\$toast)
 ''';
       final utf16LeBytes = <int>[];
       for (final unit in psScript.codeUnits) {
