@@ -95,6 +95,7 @@ func main() {
 			protected.PUT("/bills/:id", billsHandler.Update)
 			protected.PATCH("/bills/:id/toggle", billsHandler.ToggleActive)
 			protected.POST("/bills/:id/pay", billsHandler.Pay)
+			protected.POST("/bills/:id/unpay", billsHandler.Unpay)
 			protected.DELETE("/bills/:id", billsHandler.Delete)
 
 			protected.GET("/cards", cardsHandler.List)

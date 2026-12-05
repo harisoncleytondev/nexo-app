@@ -25,6 +25,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     DateTime pickedDate = existing?.dueDate ?? DateTime(2026, 12, 10);
     String category = existing?.category ?? 'Moradia';
     bool isRecurring = existing?.isRecurring ?? true;
+    bool isPaid = existing?.status == BillStatus.paid;
 
     final categories = nexoStore.categories.where((c) => !c.isIncome).map((c) => c.name).toList();
 
@@ -92,16 +93,31 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                     value: isRecurring,
                     onChanged: (v) => setModalState(() => isRecurring = v),
                   ),
+                  if (existing != null)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Já foi paga?', style: TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(
+                        isPaid
+                            ? 'Marcada como paga (desmarcar estorna do saldo)'
+                            : 'Ainda não paga este mês',
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                      value: isPaid,
+                      onChanged: (v) => setModalState(() => isPaid = v),
+                    ),
                   const SizedBox(height: 16),
                   ElevatedButton(
-                    onPressed: () {
+                    onPressed: () async {
                       final title = titleCtrl.text.trim();
                       final cents = AppFormatters.parseToCents(amountCtrl.text);
                       if (title.isEmpty || cents <= 0) return;
 
-                      final status = existing?.status == BillStatus.paid
+                      final now = DateTime.now();
+                      final today = DateTime(now.year, now.month, now.day);
+                      final status = isPaid
                           ? BillStatus.paid
-                          : (pickedDate.isBefore(DateTime(2026, 12, 5)) ? BillStatus.overdue : BillStatus.pending);
+                          : (pickedDate.isBefore(today) ? BillStatus.overdue : BillStatus.pending);
 
                       final bill = BillObligation(
                         id: existing?.id ?? 'bill_${DateTime.now().millisecondsSinceEpoch}',
@@ -113,16 +129,21 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                         recurringDay: pickedDate.day,
                         isActive: existing?.isActive ?? true,
                         status: status,
-                        paidAt: existing?.paidAt,
-                        linkedTransactionId: existing?.linkedTransactionId,
+                        paidAt: isPaid ? existing?.paidAt : null,
+                        linkedTransactionId: isPaid ? existing?.linkedTransactionId : null,
                       );
 
                       if (existing != null) {
-                        nexoStore.updateBillObligation(bill);
+                        if (existing.status == BillStatus.paid && !isPaid) {
+                          await nexoStore.unpayObligation(existing.id);
+                        } else if (existing.status != BillStatus.paid && isPaid) {
+                          await nexoStore.payObligation(existing.id);
+                        }
+                        await nexoStore.updateBillObligation(bill);
                       } else {
-                        nexoStore.addBillObligation(bill);
+                        await nexoStore.addBillObligation(bill);
                       }
-                      Navigator.pop(ctx);
+                      if (ctx.mounted) Navigator.pop(ctx);
                     },
                     child: Text(existing != null ? 'Salvar alterações' : 'Adicionar conta'),
                   ),
@@ -327,6 +348,16 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                                                       );
                                                     },
                                                     child: const Text('Pagar'),
+                                                  )
+                                                else
+                                                  TextButton(
+                                                    onPressed: () {
+                                                      nexoStore.unpayObligation(bill.id);
+                                                      ScaffoldMessenger.of(context).showSnackBar(
+                                                        SnackBar(content: Text('Pagamento de "${bill.title}" estornado!')),
+                                                      );
+                                                    },
+                                                    child: const Text('Desfazer'),
                                                   ),
                                                 if (bill.isRecurring)
                                                   Switch(

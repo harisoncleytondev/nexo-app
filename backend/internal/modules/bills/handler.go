@@ -230,3 +230,57 @@ func (h *Handler) Delete(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "deleted"})
 }
+
+func (h *Handler) Unpay(c *gin.Context) {
+	userID := middleware.GetUserID(c)
+	billID := c.Param("id")
+	ctx := c.Request.Context()
+
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to start unpay transaction."})
+		return
+	}
+	defer tx.Rollback(ctx)
+
+	var status string
+	var dueDate time.Time
+	var linkedTxID *string
+	err = tx.QueryRow(ctx, `
+		SELECT status, due_date, linked_transaction_id FROM bill_obligations
+		WHERE id = $1 AND user_id = $2 FOR UPDATE
+	`, billID, userID).Scan(&status, &dueDate, &linkedTxID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Bill not found."})
+		return
+	}
+	if status != "paid" {
+		c.JSON(http.StatusOK, gin.H{"status": status})
+		return
+	}
+
+	if linkedTxID != nil && *linkedTxID != "" {
+		_, _ = tx.Exec(ctx, `DELETE FROM transactions WHERE id = $1 AND user_id = $2`, *linkedTxID, userID)
+	}
+
+	today := time.Now().Truncate(24 * time.Hour)
+	newStatus := "pending"
+	if dueDate.Before(today) {
+		newStatus = "overdue"
+	}
+
+	_, err = tx.Exec(ctx, `
+		UPDATE bill_obligations SET status = $1, paid_at = NULL, linked_transaction_id = NULL
+		WHERE id = $2 AND user_id = $3
+	`, newStatus, billID, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to revert bill status."})
+		return
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to commit bill unpay."})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": newStatus})
+}

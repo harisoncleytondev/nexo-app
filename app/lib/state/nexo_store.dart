@@ -935,6 +935,28 @@ class NexoStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> unpayObligation(String billId) async {
+    if (!offlineMode) {
+      await apiClient.post('/bills/$billId/unpay');
+      await loadAllFromBackend();
+      return;
+    }
+    final idx = billObligations.indexWhere((b) => b.id == billId);
+    if (idx == -1) return;
+    final bill = billObligations[idx];
+    if (bill.status != BillStatus.paid) return;
+    if (bill.linkedTransactionId != null) {
+      transactions.removeWhere((t) => t.id == bill.linkedTransactionId);
+    }
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    bill
+      ..status = bill.dueDate.isBefore(today) ? BillStatus.overdue : BillStatus.pending
+      ..paidAt = null
+      ..linkedTransactionId = null;
+    notifyListeners();
+  }
+
   // Agenda & Tasks
   Future<void> addEvent(AgendaEvent event) async {
     if (!offlineMode) {
