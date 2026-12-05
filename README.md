@@ -1,12 +1,10 @@
 # Nexo
 
-Aplicativo multiplataforma (**Windows** e **Android**) de gestão financeira pessoal, controle de cartões de crédito, contas recorrentes, agenda, tarefas e assistente em linguagem natural.
+Aplicativo para Windows e Android de gestão financeira pessoal, cartões de crédito, contas recorrentes, agenda, tarefas e assistente em linguagem natural.
 
----
+## Visão geral da arquitetura
 
-## Visão Geral da Arquitetura
-
-O projeto segue uma arquitetura cliente-servidor desacoplada, com cliente **Flutter** comunicando-se via **REST/JSON** com uma API em **Go (Gin)** persistida em **PostgreSQL 16**. Recursos nativos de sistema operacional (notificações e seletor de arquivos) são integrados diretamente via `MethodChannel`, sem dependências pesadas de terceiros.
+O cliente em Flutter conversa via REST/JSON com uma API em Go (Gin) conectada ao PostgreSQL 16. Notificações e seletores de arquivo usam `MethodChannel` direto para as APIs nativas de cada sistema operacional, sem plugins de terceiros.
 
 ```mermaid
 flowchart LR
@@ -38,7 +36,7 @@ flowchart LR
     ML["Pipeline ML (Python / scikit-learn)"] -. "export_weights.py -> weights.json" .-> MOD
 ```
 
-### Estrutura do Repositório
+### Estrutura do repositório
 
 ```text
 Nexo/
@@ -78,62 +76,37 @@ Nexo/
 └── Makefile                      # Atalhos para Docker e execução local
 ```
 
----
+## Funcionalidades
 
-## Principais Funcionalidades
+- Dashboard com saldo consolidado, saldo previsto após obrigações, receitas e despesas do mês, gráfico por categoria e ajuste de saldo inicial.
+- Lançamentos de receitas, despesas e pagamentos de fatura, além de categorias personalizadas com escolha de tipo, cor e exclusão.
+- Contas fixas/recorrentes ou avulsas com marcação de pagamento e reversão (*unpay*) por competência.
+- Cartões de crédito com dia de fechamento e vencimento, compras parceladas e pagamento de fatura sem dupla contagem no saldo.
+- Agenda e tarefas com repetição padrão ou personalizada (vários pares de data e hora no mesmo item), editor Markdown com pré-visualização ao vivo e leitura completa ao clicar no item.
+- Assistente financeiro que interpreta comandos em linguagem natural usando modelos TF-IDF e Regressão Logística treinados em Python (`ml/`) e executados em Go (`weights.json`).
+- Exportação de relatórios em CSV, Excel (.xlsx) e PDF usando o seletor nativo de destino tanto no Windows quanto no Android.
+- Notificações nativas sem polling ocioso: Win32 (`Shell_NotifyIconW`) com timer *single-shot* no Windows e `AlarmManager` (`NotificationReceiver`) no Android, com regras de antecedência, dia do vencimento, contas atrasadas e horário padrão.
+- Preferências de tema (`light`, `dark`, `system`), metas e notificações salvas no PostgreSQL, com botão de atualização que renova o token JWT e recarrega os dados do servidor.
 
-- **Dashboard Financeiro:** saldo consolidado, saldo previsto pós-obrigações, receitas/despesas do mês, gráfico por categoria e ajuste de saldo inicial.
-- **Movimentações e Categorias:** lançamentos de receitas, despesas e pagamentos de fatura; gerenciamento completo de categorias personalizadas (tipo, cor e exclusão).
-- **Contas e Obrigações:** contas fixas/recorrentes ou avulsas com marcação de pagamento e reversão (*unpay*) por competência.
-- **Cartões de Crédito:** múltiplos cartões com dia de fechamento/vencimento, compras parceladas e pagamento de fatura sem dupla contagem no saldo.
-- **Agenda & Tarefas:**
-  - Repetição padrão ou **Personalizada** (múltiplos pares de data e hora no mesmo item).
-  - Editor **Markdown** com pré-visualização em tempo real e visualização completa ao clicar no item.
-- **Assistente Financeiro (NLP embarcado em Go):** interpretação de comandos em linguagem natural via modelos TF-IDF + Regressão Logística treinados em Python (`ml/`) e exportados como pesos para execução nativa em Go (`weights.json`).
-- **Relatórios e Exportação:** exportação em **CSV**, **Excel (.xlsx)** e **PDF** abrindo o seletor nativo de destino tanto no **Windows** quanto no **Android**.
-- **Notificações Nativas (0% polling ocioso):**
-  - Windows via bandeja Win32 (`Shell_NotifyIconW`) e agendamento single-shot.
-  - Android via `AlarmManager` (`NotificationReceiver`).
-  - Regras configuráveis para antecedência de vencimentos, aviso no dia do vencimento, contas atrasadas e horário padrão.
-- **Preferências Persistidas:** tema (`light`, `dark`, `system`), metas e preferências de notificação salvos no PostgreSQL, além de botão de sincronização (**Refresh**) que renova o token JWT e recarrega o estado.
+## Pipeline de machine learning e NLP (`ml/`)
 
----
+O diretório `ml/` treina, avalia e exporta os modelos de linguagem natural do assistente. Como os pesos vão para um arquivo JSON embutido no binário Go, a API responde localmente sem precisar manter um servidor Python rodando em produção.
 
-## Pipeline de Machine Learning e NLP (`ml/`)
+### Como a predição funciona
 
-O módulo `ml/` é responsável pelo **treinamento, avaliação e exportação** dos modelos de linguagem natural do Assistente Financeiro, permitindo que o backend em Go execute inferências localmente com **baixa latência e sem depender de um servidor Python em produção**.
+Quando o usuário envia uma frase (como `"gastei 45 reais no uber hoje"`), o `nlp.go` lê os pesos de `weights.json` e passa o texto por cinco etapas:
 
-### Como funciona a predição passo a passo
+1. Regra rápida de tarefa (*override*): antes de rodar o modelo estatístico, o código procura expressões explícitas de lembrete ou obrigação (`lembrar`, `não esquecer`, `preciso fazer`, `tenho que fazer`, `devo fazer`). Se encontrar, classifica como `tarefa` com confiança `0.98`.
+2. Vetorização híbrida: o texto vai para minúsculas, perde os acentos e vira dois vetores TF-IDF concatenados (`FeatureUnion`). O primeiro usa *word n-grams* `(1, 2)` para pegar palavras e pares como `"gastei"` ou `"no uber"`; o segundo usa *char n-grams* `char_wb (3, 5)` dentro dos limites de palavra, o que ajuda em abreviações (`"hj"`, `"vc"`) e erros de digitação.
+3. Classificação de intenção (`intent_model`): uma Regressão Logística (`coef · x + intercept`) seguida de Softmax calcula a probabilidade de cada intenção (`despesa`, `receita`, `agenda`, `tarefa`, etc.). A maior pontuação define `intent` e `confidence`.
+4. Classificação condicional de categoria (`category_models`): a categoria depende da intenção escolhida para que termos de agenda não disputem espaço com categorias financeiras. Se `intent` for `agenda`, a categoria vira `"Compromisso"`; se for `tarefa`, vira `"Tarefa"`. Para `despesa` e `receita`, o motor checa primeiro *hints* léxicos de mensagens curtas (por exemplo, `"notebook"` cai em `Tecnologia`, `"ração"` em `Pets` e `"iptu"` em `Impostos e Taxas`). Se nenhum *hint* bater, entra o modelo de Regressão Logística específico daquela intenção, treinado com `class_weight="balanced"`.
+5. Extração de entidades: em paralelo, expressões regulares capturam o valor (`R$ 1.250,50`, `50 reais`, `2 mil`, `30 conto`), a data e o horário (`hoje`/`hj`, `amanhã`, `ontem`, `dia 15`, `dd/mm`, `14h30`, `às 18`, `09:00`) e a forma de pagamento (`Pix`, `Débito`, `Crédito`, `Dinheiro`). O campo `description` mantém a mensagem original do usuário.
 
-Quando o usuário envia uma frase (ex.: `"gastei 45 reais no uber hoje"`), o motor NLP (`nlp.go` usando os pesos de `weights.json`) executa um pipeline híbrido em **5 etapas**:
+### Treino, avaliação e exportação
 
-1. **Regra rápida de tarefa (*override*):**
-   - Antes do modelo estatístico, verifica se há expressões explícitas de lembrete/obrigação (`lembrar`, `não esquecer`, `preciso fazer`, `tenho que fazer`, `devo fazer`). Se houver, classifica diretamente como `tarefa` com confiança `0.98`.
-2. **Vetorização híbrida (Palavras + Caracteres):**
-   - A frase é normalizada (minúsculas e remoção de acentos) e transformada em dois vetores **TF-IDF** concatenados (`FeatureUnion`):
-     - **Word n-grams `(1, 2)`:** captura palavras isoladas e pares de palavras (ex.: `"gastei"`, `"no uber"`).
-     - **Char n-grams `char_wb (3, 5)`:** captura pedaços de palavras de 3 a 5 letras dentro dos limites de palavra, dando robustez contra erros de digitação, abreviações (`"hj"`, `"vc"`) e variações morfológicas.
-3. **Classificação de intenção (`intent_model`):**
-   - Aplica **Regressão Logística** (`coef · x + intercept`) seguida de **Softmax** para obter a probabilidade de cada intenção (`despesa`, `receita`, `agenda`, `tarefa`, etc.), escolhendo a de maior pontuação como `intent` e sua probabilidade como `confidence`.
-4. **Classificação condicional de categoria (`category_models`):**
-   - A categoria é prevista **de forma condicional à intenção** (evitando que palavras de agenda compitam com categorias financeiras):
-     - Se `intent == "agenda"` → `"Compromisso"`; se `intent == "tarefa"` → `"Tarefa"`.
-     - Para intenções financeiras (`despesa`, `receita`), verifica primeiro **hints léxicos de alta precisão** para mensagens curtas (ex.: `"notebook"` → `Tecnologia`, `"ração"` → `Pets`, `"iptu"` → `Impostos e Taxas`).
-     - Se nenhum *hint* bater, executa o modelo de **Regressão Logística específico daquela intenção** (`category_models[intent]`, treinado com `class_weight="balanced"`).
-5. **Extração de entidades (Regex + Parser):**
-   - Em paralelo, expressões regulares extraem:
-     - **Valor (`amount`):** formatos como `R$ 1.250,50`, `50 reais`, `2 mil`, `30 conto`.
-     - **Data e Hora (`date`, `time`):** relativos (`hoje`/`hj`, `amanhã`, `ontem`), `dia 15`, `dd/mm` e horários (`14h30`, `às 18`, `09:00`).
-     - **Forma de pagamento (`payment_method`):** `Pix`, `Débito`, `Crédito`, `Dinheiro`.
-   - **Descrição (`description`):** preserva a mensagem original do usuário (sem predição/reescrita automática).
-
-### Fluxo resumido de treino vs. inferência
-
-1. **Treinamento (`ml/app/classifier.py` + `ml/data/dataset.json`):** treina `intent_model` e um `category_models[intent]` por intenção financeira.
-2. **Avaliação (`ml/tools/evaluate_model.py`):** executa *train/test split* (`80/20`) exigindo `intent_accuracy >= 0.80` antes de aceitar o modelo.
-3. **Exportação (`ml/tools/export_weights.py`):** serializa vocabulários, vetores IDF, `coef` e `intercept` para `backend/internal/modules/assistant/weights.json` (embutido via `//go:embed` no binário Go).
-
-### Comandos úteis do módulo `ml/`
+1. `ml/app/classifier.py` lê `ml/data/dataset.json` e treina o `intent_model` e um `category_models[intent]` para cada intenção financeira.
+2. `ml/tools/evaluate_model.py` faz uma divisão *train/test split* (`80/20`) e bloqueia o fluxo se `intent_accuracy` ficar abaixo de `0.80`.
+3. `ml/tools/export_weights.py` serializa vocabulários, vetores IDF, coeficientes e interceptos para `backend/internal/modules/assistant/weights.json`, arquivo embutido no backend Go via `//go:embed`.
 
 ```bash
 cd ml
@@ -149,28 +122,24 @@ python tools/export_weights.py
 uvicorn app.main:app --reload --port 8001
 ```
 
----
+## Segurança e autenticação
 
-## Segurança e Autenticação
+- As senhas usam hash bcrypt (`golang.org/x/crypto/bcrypt`) com salt automático por usuário.
+- A sessão usa JWT (`HS256`) via `github.com/golang-jwt/jwt/v5`, com validade de 30 dias e renovação em `POST /api/v1/auth/refresh`.
+- O limite de contas cadastradas é controlado por `MAX_REGISTERED_USERS` (padrão `5`).
+- Todas as rotas protegidas leem o `user_id` diretamente da claim `sub` do JWT.
 
-- **Senhas:** armazenadas com hash **bcrypt** (`golang.org/x/crypto/bcrypt`), com salt automático por usuário.
-- **Sessão:** tokens **JWT (`HS256`)** via `github.com/golang-jwt/jwt/v5` com validade de 30 dias e endpoint protegido `POST /api/v1/auth/refresh`.
-- **Limite de contas:** controlado por `MAX_REGISTERED_USERS` (padrão `5`).
-- **Isolamento:** todas as rotas protegidas validam o `user_id` extraído da claim `sub` do JWT.
+Para rodar fora da rede local, defina um `JWT_SECRET` forte por variável de ambiente, coloque a API atrás de HTTPS/TLS, ative SSL no PostgreSQL e restrinja o `Access-Control-Allow-Origin` no middleware de CORS.
 
-> **Nota para produção:** antes de expor a API fora da rede local, defina um `JWT_SECRET` forte via variável de ambiente, utilize **HTTPS/TLS** (proxy reverso), habilite SSL no PostgreSQL e restrinja o `Access-Control-Allow-Origin` no middleware de CORS.
-
----
-
-## Como Rodar o Projeto
+## Como rodar o projeto
 
 ### Pré-requisitos
 
-- **Docker** e **Docker Compose** (recomendado para subir banco + API)
-- **Flutter SDK** `>= 3.5.0`
-- **Go** `1.25+` (opcional, apenas se quiser rodar o backend fora do Docker)
+- Docker e Docker Compose (para subir banco e API)
+- Flutter SDK `>= 3.5.0`
+- Go `1.25+` (opcional, se quiser rodar a API fora do Docker)
 
-### 1. Subir Backend e PostgreSQL (Docker)
+### 1. Subir backend e PostgreSQL
 
 Na raiz do repositório:
 
@@ -178,23 +147,19 @@ Na raiz do repositório:
 docker compose up -d --build
 ```
 
-Ou usando o `Makefile`:
+Ou via `Makefile`:
 
 ```bash
 make up-build
 ```
 
-Isso iniciará:
-- `nexo_postgres` (`postgres:16-alpine`) na porta `5432`
-- `nexo_backend` (API Go) na porta `8080`, executando automaticamente `backend/migrations/001_init_schema.sql` na inicialização.
-
-Verifique se a API está saudável:
+Esse comando sobe o `nexo_postgres` (`postgres:16-alpine`) na porta `5432` e o `nexo_backend` na porta `8080`, aplicando `backend/migrations/001_init_schema.sql` na inicialização. Para confirmar que a API subiu:
 
 ```bash
 curl http://localhost:8080/health
 ```
 
-### Variáveis de Ambiente do Backend
+### Variáveis de ambiente do backend
 
 | Variável | Padrão (`docker-compose.yml` / `config.go`) | Descrição |
 | :--- | :--- | :--- |
@@ -203,24 +168,22 @@ curl http://localhost:8080/health
 | `JWT_SECRET` | `nexo-local-dev-secret` | Chave secreta usada para assinar JWTs (`HS256`) |
 | `MAX_REGISTERED_USERS` | `5` | Limite máximo de contas cadastradas (exceto visitante) |
 
----
+### 2. Rodar o aplicativo Flutter
 
-### 2. Rodar o Aplicativo Flutter
-
-Entre na pasta `app/` e baixe as dependências:
+Entre em `app/` e instale as dependências:
 
 ```bash
 cd app
 flutter pub get
 ```
 
-#### Windows (Desktop)
+#### Windows
 
 ```bash
 flutter run -d windows
 ```
 
-Para gerar o executável de produção:
+Para gerar o executável:
 
 ```bash
 flutter build windows
@@ -228,7 +191,7 @@ flutter build windows
 
 #### Android
 
-> No emulador Android, o `ApiClient` aponta automaticamente para `http://10.0.2.2:8080/api/v1` para acessar o backend rodando no host.
+No emulador Android, o `ApiClient` usa `http://10.0.2.2:8080/api/v1` para alcançar o backend rodando no host.
 
 ```bash
 flutter run -d android
@@ -240,20 +203,14 @@ Para gerar o APK de debug:
 flutter build apk --debug
 ```
 
----
-
-## Testes e Verificação
-
-### Backend (Go)
+## Testes e verificação
 
 ```bash
+# Backend Go
 cd backend
 go test ./...
-```
 
-### Frontend (Flutter)
-
-```bash
+# Frontend Flutter
 cd app
 flutter analyze
 flutter test
