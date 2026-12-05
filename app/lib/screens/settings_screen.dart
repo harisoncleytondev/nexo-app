@@ -33,29 +33,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (ctx, setModalState) => Center(
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 500),
+            constraints: const BoxConstraints(maxWidth: 480),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+              padding: EdgeInsets.fromLTRB(28, 28, 28, MediaQuery.of(ctx).viewInsets.bottom + 28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('Perfil do Usuário', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 16),
-                  TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nome completo')),
+                  const Text('Perfil', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 18),
+                  TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nome')),
                   const SizedBox(height: 12),
                   TextField(controller: emailCtrl, decoration: const InputDecoration(labelText: 'E-mail')),
                   const SizedBox(height: 12),
                   TextField(
                     controller: goalCtrl,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Renda mensal de referência (R\$)'),
+                    decoration: const InputDecoration(labelText: 'Renda mensal estimada (R\$)'),
                   ),
                   const SizedBox(height: 12),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Permitir aprendizado com correções da IA (LGPD)', style: TextStyle(fontSize: 13.5)),
-                    subtitle: const Text('Armazena correções autorizadas para retreino local do modelo.', style: TextStyle(fontSize: 12)),
+                    title: const Text('Permitir aprendizado com correções da IA'),
                     value: allowFeedback,
                     onChanged: (v) => setModalState(() => allowFeedback = v),
                   ),
@@ -72,11 +71,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         allowFeedback: allowFeedback,
                       );
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Perfil atualizado com sucesso!')),
-                      );
                     },
-                    child: const Text('Salvar Perfil'),
+                    child: const Text('Salvar alterações'),
                   ),
                 ],
               ),
@@ -99,22 +95,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (ctx, setModalState) => Center(
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: const BoxConstraints(maxWidth: 480),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+              padding: EdgeInsets.fromLTRB(28, 28, 28, MediaQuery.of(ctx).viewInsets.bottom + 28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('Contas & Categorias Personalizadas', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  const Text('Contas e Categorias', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 14),
-                  const Text('Contas cadastradas:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                  const SizedBox(height: 6),
                   ...nexoStore.accounts.map((acc) => SwitchListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        title: Text('${acc.name} (${acc.type})'),
-                        subtitle: Text('Saldo atual: ${AppFormatters.currencyFromCents(nexoStore.accountBalanceCents(acc.id))}'),
+                        title: Text(acc.name),
+                        subtitle: Text(AppFormatters.currencyFromCents(nexoStore.accountBalanceCents(acc.id))),
                         value: acc.isActive,
                         onChanged: (v) {
                           nexoStore.toggleAccountActive(acc.id, v);
@@ -122,17 +116,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         },
                       )),
                   const Divider(height: 24),
-                  const Text('Criar nova categoria personalizada:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         child: TextField(
                           controller: catCtrl,
-                          decoration: const InputDecoration(labelText: 'Nome da categoria'),
+                          decoration: const InputDecoration(labelText: 'Nova categoria'),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       DropdownButton<bool>(
                         value: isIncomeCat,
                         items: const [
@@ -155,11 +147,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         colorValue: 0xFF6D38E8,
                       ));
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Categoria "$name" adicionada!')),
-                      );
                     },
-                    child: const Text('Adicionar Categoria'),
+                    child: const Text('Adicionar categoria'),
                   ),
                 ],
               ),
@@ -186,27 +175,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (ctx, setModalState) => Center(
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 500),
+            constraints: const BoxConstraints(maxWidth: 480),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+              padding: EdgeInsets.fromLTRB(28, 28, 28, MediaQuery.of(ctx).viewInsets.bottom + 28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('Preferências de Notificação', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 10),
+                  const Text('Notificações', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 12),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Ativar notificações nativas do sistema'),
+                    title: const Text('Notificações nativas com som'),
                     value: enabled,
                     onChanged: (v) => setModalState(() => enabled = v),
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Horário padrão para itens sem hora fixa'),
-                    subtitle: Text('Regra automática matinal: $morningTime'),
-                    trailing: OutlinedButton(
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(96, 38), maximumSize: const Size(110, 38)),
+                    title: const Text('Horário padrão (itens sem hora)'),
+                    trailing: TextButton(
                       onPressed: () async {
                         final parts = morningTime.split(':');
                         final picked = await showTimePicker(
@@ -219,41 +206,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           });
                         }
                       },
-                      child: Text(morningTime),
+                      child: Text(morningTime, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                     ),
                   ),
                   DropdownButtonFormField<int>(
                     initialValue: daysBefore,
-                    decoration: const InputDecoration(labelText: 'Avisar antes do vencimento'),
+                    decoration: const InputDecoration(labelText: 'Antecedência de vencimentos'),
                     items: [1, 2, 3, 5, 7]
                         .map((d) => DropdownMenuItem(value: d, child: Text('$d dias antes')))
                         .toList(),
                     onChanged: (v) => setModalState(() => daysBefore = v ?? 3),
                   ),
+                  const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Notificar no dia do vencimento'),
-                    value: notifyDue,
-                    onChanged: (v) => setModalState(() => notifyDue = v),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Alertar obrigações atrasadas'),
+                    title: const Text('Avisar contas atrasadas'),
                     value: notifyOverdue,
                     onChanged: (v) => setModalState(() => notifyOverdue = v),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   Row(
                     children: [
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () {
                             NotificationService.showNativeNotification(
-                              title: 'Teste Nexo ($morningTime)',
-                              body: 'Notificações nativas com som configuradas e operacionais!',
+                              title: 'Nexo ($morningTime)',
+                              body: 'Notificação de teste enviada com som!',
                             );
                           },
-                          child: const Text('Testar Som/Toast'),
+                          child: const Text('Testar alerta'),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -287,43 +269,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Tema da Interface'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            RadioGroup<ThemeMode>(
-              groupValue: nexoStore.themeMode,
-              onChanged: (val) {
-                if (val != null) {
-                  nexoStore.setThemeMode(val);
-                  Navigator.pop(ctx);
-                }
-              },
-              child: const Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  RadioListTile<ThemeMode>(
-                    value: ThemeMode.light,
-                    title: Text('Claro (Padrão Nexo)'),
-                  ),
-                  RadioListTile<ThemeMode>(
-                    value: ThemeMode.dark,
-                    title: Text('Escuro (Noturno)'),
-                  ),
-                  RadioListTile<ThemeMode>(
-                    value: ThemeMode.system,
-                    title: Text('Seguir o sistema operacional'),
-                  ),
-                ],
-              ),
-            ),
-          ],
+        title: const Text('Tema'),
+        content: RadioGroup<ThemeMode>(
+          groupValue: nexoStore.themeMode,
+          onChanged: (val) {
+            if (val != null) {
+              nexoStore.setThemeMode(val);
+              Navigator.pop(ctx);
+            }
+          },
+          child: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RadioListTile<ThemeMode>(value: ThemeMode.light, title: Text('Claro')),
+              RadioListTile<ThemeMode>(value: ThemeMode.dark, title: Text('Escuro')),
+              RadioListTile<ThemeMode>(value: ThemeMode.system, title: Text('Automático (sistema)')),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Future<void> _openExportDialog() async {
+  void _openExportSheet() {
     final allMonths = List.generate(12, (i) => (year: 2026, month: i + 1));
     final byCat = nexoStore.categoryExpensesForPeriod(allMonths);
     final totalInc = allMonths.fold(0, (s, ym) => s + nexoStore.incomeForMonthCents(ym.year, ym.month)) / 100.0;
@@ -335,19 +303,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (ctx) => Center(
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
+          constraints: const BoxConstraints(maxWidth: 440),
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(28),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('Exportar Dados Completos (2026)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 8),
-                const Text(
-                  'Escolha o formato desejado. O arquivo será gravado diretamente na sua pasta Downloads.',
-                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                ),
+                const Text('Exportar dados', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 18),
                 OutlinedButton.icon(
                   onPressed: () async {
@@ -361,8 +324,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     );
                     _notifySavedFile(p);
                   },
-                  icon: const Icon(Icons.table_rows_outlined),
-                  label: const Text('Exportar CSV (Interoperável)'),
+                  icon: const Icon(Icons.table_rows_outlined, size: 18),
+                  label: const Text('Exportar CSV'),
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
@@ -377,8 +340,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     );
                     _notifySavedFile(p);
                   },
-                  icon: const Icon(Icons.grid_on_rounded),
-                  label: const Text('Exportar Planilha XLSX (Excel)'),
+                  icon: const Icon(Icons.grid_on_rounded, size: 18),
+                  label: const Text('Exportar Excel (.xlsx)'),
                 ),
                 const SizedBox(height: 10),
                 ElevatedButton.icon(
@@ -393,8 +356,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     );
                     _notifySavedFile(p);
                   },
-                  icon: const Icon(Icons.picture_as_pdf_rounded),
-                  label: const Text('Exportar Relatório PDF'),
+                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                  label: const Text('Exportar PDF'),
                 ),
               ],
             ),
@@ -409,10 +372,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        content: Text('Arquivo gerado em: $path'),
+        content: const Text('Arquivo salvo na pasta Downloads'),
         action: (!kIsWeb && Platform.isWindows)
             ? SnackBarAction(
-                label: 'Abrir Pasta',
+                label: 'Abrir pasta',
                 onPressed: () => ReportExportService.revealFileInExplorer(path),
               )
             : null,
@@ -420,35 +383,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _openPrivacyAndBackupDialog() {
+  void _openPrivacyDialog() {
     final jsonBackup = nexoStore.exportBackupJson();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Backup, Privacidade & LGPD'),
+        title: const Text('Privacidade e Backup'),
         content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Em conformidade com a Lei nº 13.709/2018 (LGPD), você possui controle integral sobre retenção, portabilidade e exclusão dos seus dados.',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 12),
-              Text('Correções da IA registradas: ${nexoStore.assistantFeedbackLog.length}', style: const TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(10),
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(jsonBackup, style: const TextStyle(fontSize: 11.5, fontFamily: 'Consolas')),
-              ),
-            ],
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: const Text(
+            'Você pode copiar um resumo estruturado em JSON para backup ou limpar todos os registros locais (LGPD).',
+            style: TextStyle(height: 1.45),
           ),
         ),
         actions: [
@@ -457,10 +402,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Clipboard.setData(ClipboardData(text: jsonBackup));
               Navigator.pop(ctx);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Resumo de backup JSON copiado para a área de transferência!')),
+                const SnackBar(content: Text('Backup JSON copiado!')),
               );
             },
-            child: const Text('Copiar JSON'),
+            child: const Text('Copiar backup'),
           ),
           TextButton(
             style: TextButton.styleFrom(foregroundColor: AppColors.expense),
@@ -468,10 +413,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               nexoStore.clearAllRecords();
               Navigator.pop(ctx);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Todos os registros foram zerados (estados vazios ativados).')),
+                const SnackBar(content: Text('Registros limpos com sucesso.')),
               );
             },
-            child: const Text('Zerar Todos os Dados'),
+            child: const Text('Zerar dados'),
           ),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar')),
         ],
@@ -483,19 +428,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Sobre o Nexo v1.0.0'),
+        title: const Text('Sobre o Nexo'),
         content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
+          constraints: const BoxConstraints(maxWidth: 400),
           child: const Text(
-            'Nexo — Aplicativo Multiplataforma de Gestão Financeira Pessoal, Cartões, Agenda e Tarefas.\n\n'
-            '• Cliente: Flutter (Android & Windows Desktop)\n'
-            '• Inteligência Financeira: NLP/ML próprio em Python (FastAPI)\n'
-            '• Regras contábeis: Separação estrita entre movimentações efetivadas, obrigações futuras e faturas de cartão sem duplicidade.',
-            style: TextStyle(height: 1.45, fontSize: 13.5),
+            'Versão 1.0.0\n\nGestão financeira pessoal, cartões, agenda e assistente em linguagem natural para Android e Windows.',
+            style: TextStyle(height: 1.45),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Entendi')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fechar')),
         ],
       ),
     );
@@ -509,7 +451,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final themeLabel = switch (nexoStore.themeMode) {
           ThemeMode.light => 'Claro',
           ThemeMode.dark => 'Escuro',
-          ThemeMode.system => 'Sistema',
+          ThemeMode.system => 'Automático',
         };
 
         return Scaffold(
@@ -517,59 +459,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
           body: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
+              constraints: const BoxConstraints(maxWidth: 640),
               child: ListView(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 48),
                 children: [
-                  _SettingsCardTile(
-                    icon: Icons.person_outline_rounded,
-                    title: 'Perfil e Metas',
-                    subtitle: '${nexoStore.user.name} • ${nexoStore.user.email}',
-                    onTap: _openProfileSheet,
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4, bottom: 10),
+                    child: Text('Preferências', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
                   ),
-                  _SettingsCardTile(
-                    icon: Icons.account_balance_wallet_outlined,
-                    title: 'Contas, Carteiras e Categorias',
-                    subtitle: '${nexoStore.accounts.length} contas • ${nexoStore.categories.length} categorias ativas',
-                    onTap: _openCategoriesAndAccountsSheet,
+                  Card(
+                    child: Column(
+                      children: [
+                        _GroupedRow(
+                          icon: Icons.person_outline_rounded,
+                          title: 'Perfil',
+                          trailingText: nexoStore.user.name.split(' ').first,
+                          onTap: _openProfileSheet,
+                        ),
+                        Divider(height: 1, indent: 56, color: Theme.of(context).dividerColor),
+                        _GroupedRow(
+                          icon: Icons.account_balance_wallet_outlined,
+                          title: 'Contas e categorias',
+                          trailingText: '${nexoStore.accounts.length} contas',
+                          onTap: _openCategoriesAndAccountsSheet,
+                        ),
+                        Divider(height: 1, indent: 56, color: Theme.of(context).dividerColor),
+                        _GroupedRow(
+                          icon: Icons.notifications_none_rounded,
+                          title: 'Notificações',
+                          trailingText: nexoStore.notificationPrefs.enabled
+                              ? nexoStore.notificationPrefs.defaultMorningTime
+                              : 'Desativadas',
+                          onTap: _openNotificationsSheet,
+                        ),
+                        Divider(height: 1, indent: 56, color: Theme.of(context).dividerColor),
+                        _GroupedRow(
+                          icon: Icons.contrast_rounded,
+                          title: 'Tema',
+                          trailingText: themeLabel,
+                          onTap: _openThemeDialog,
+                        ),
+                      ],
+                    ),
                   ),
-                  _SettingsCardTile(
-                    icon: Icons.notifications_none_rounded,
-                    title: 'Notificações e Regra Matinal',
-                    subtitle: nexoStore.notificationPrefs.enabled
-                        ? 'Ativas • Padrão sem hora: ${nexoStore.notificationPrefs.defaultMorningTime} • Aviso ${nexoStore.notificationPrefs.daysBeforeDue}d antes'
-                        : 'Silenciadas',
-                    onTap: _openNotificationsSheet,
+                  const SizedBox(height: 28),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4, bottom: 10),
+                    child: Text('Dados e sistema', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
                   ),
-                  _SettingsCardTile(
-                    icon: Icons.contrast_rounded,
-                    title: 'Tema da Interface',
-                    subtitle: 'Modo atual: $themeLabel',
-                    onTap: _openThemeDialog,
+                  Card(
+                    child: Column(
+                      children: [
+                        _GroupedRow(
+                          icon: Icons.download_rounded,
+                          title: 'Exportar dados',
+                          trailingText: 'CSV, XLSX, PDF',
+                          onTap: _openExportSheet,
+                        ),
+                        Divider(height: 1, indent: 56, color: Theme.of(context).dividerColor),
+                        _GroupedRow(
+                          icon: Icons.shield_outlined,
+                          title: 'Privacidade e backup',
+                          onTap: _openPrivacyDialog,
+                        ),
+                        Divider(height: 1, indent: 56, color: Theme.of(context).dividerColor),
+                        _GroupedRow(
+                          icon: Icons.help_outline_rounded,
+                          title: 'Sobre o app',
+                          trailingText: 'v1.0',
+                          onTap: _openAboutDialog,
+                        ),
+                      ],
+                    ),
                   ),
-                  _SettingsCardTile(
-                    icon: Icons.download_rounded,
-                    title: 'Exportar Dados (CSV, XLSX, PDF)',
-                    subtitle: 'Gerar planilhas e relatórios oficiais na pasta Downloads',
-                    onTap: _openExportDialog,
-                  ),
-                  _SettingsCardTile(
-                    icon: Icons.shield_outlined,
-                    title: 'Privacidade, Backup & LGPD',
-                    subtitle: 'Portabilidade JSON, retenção da IA e limpeza de dados',
-                    onTap: _openPrivacyAndBackupDialog,
-                  ),
-                  _SettingsCardTile(
-                    icon: Icons.info_outline_rounded,
-                    title: 'Sobre o Nexo',
-                    subtitle: 'Versão 1.0.0 • Arquitetura e conformidade',
-                    onTap: _openAboutDialog,
-                  ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 32),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.expense,
-                      side: const BorderSide(color: AppColors.expense, width: 1.2),
+                      side: BorderSide(color: AppColors.expense.withValues(alpha: 0.4), width: 1.2),
                     ),
                     onPressed: () {
                       Navigator.of(context).pushAndRemoveUntil(
@@ -577,8 +544,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         (_) => false,
                       );
                     },
-                    icon: const Icon(Icons.logout_rounded, size: 19),
-                    label: const Text('Encerrar sessão (Sair da conta)'),
+                    icon: const Icon(Icons.logout_rounded, size: 18),
+                    label: const Text('Sair da conta'),
                   ),
                 ],
               ),
@@ -590,39 +557,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-class _SettingsCardTile extends StatelessWidget {
+class _GroupedRow extends StatelessWidget {
   final IconData icon;
   final String title;
-  final String subtitle;
+  final String? trailingText;
   final VoidCallback onTap;
 
-  const _SettingsCardTile({
+  const _GroupedRow({
     required this.icon,
     required this.title,
-    required this.subtitle,
+    this.trailingText,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        child: ListTile(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-          leading: Container(
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceSoft,
-              borderRadius: BorderRadius.circular(12),
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        child: Row(
+          children: [
+            Icon(icon, size: 22, color: AppColors.primary),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
             ),
-            child: Icon(icon, color: AppColors.primary, size: 21),
-          ),
-          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-          subtitle: Text(subtitle, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
-          trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
-          onTap: onTap,
+            if (trailingText != null) ...[
+              Text(trailingText!, style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary)),
+              const SizedBox(width: 6),
+            ],
+            const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textSecondary),
+          ],
         ),
       ),
     );

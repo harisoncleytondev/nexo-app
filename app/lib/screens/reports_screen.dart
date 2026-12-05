@@ -72,11 +72,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   String get _periodTitle {
     if (_periodIndex == 0) return '${AppFormatters.monthNames[_selectedMonth]} de $_selectedYear';
-    if (_periodIndex == 1) return '$_selectedQuarterº Trimestre de $_selectedYear';
+    if (_periodIndex == 1) return '$_selectedQuarterº Trimestre $_selectedYear';
     return 'Ano $_selectedYear';
   }
 
-  /// Months strictly inside the selected period (used for totals, category breakdown, and export).
   List<({int year, int month})> get _activePeriodMonths {
     if (_periodIndex == 0) {
       return [(year: _selectedYear, month: _selectedMonth)];
@@ -92,15 +91,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
   }
 
-  /// Months displayed on temporal charts (Mensal shows a 4-month trailing window so comparison is meaningful!).
   List<({int year, int month})> get _timelineMonths {
     if (_periodIndex == 0) {
-      final list = <({int year, int month})>[];
-      for (var offset = 3; offset >= 0; offset--) {
-        final dt = DateTime(_selectedYear, _selectedMonth - offset, 1);
-        list.add((year: dt.year, month: dt.month));
-      }
-      return list;
+      return List.generate(4, (i) {
+        final dt = DateTime(_selectedYear, _selectedMonth - (3 - i), 1);
+        return (year: dt.year, month: dt.month);
+      });
     } else if (_periodIndex == 1) {
       return _activePeriodMonths;
     } else {
@@ -124,42 +120,39 @@ class _ReportsScreenState extends State<ReportsScreen> {
     double totalExp,
   ) async {
     try {
-      String path;
-      if (format == 'CSV') {
-        path = await ReportExportService.exportCsv(
-          periodLabel: _periodTitle,
-          transactions: txs,
-          categoryBreakdown: byCat,
-          totalIncome: totalInc,
-          totalExpense: totalExp,
-        );
-      } else if (format == 'XLSX') {
-        path = await ReportExportService.exportXlsx(
-          periodLabel: _periodTitle,
-          transactions: txs,
-          categoryBreakdown: byCat,
-          totalIncome: totalInc,
-          totalExpense: totalExp,
-        );
-      } else {
-        path = await ReportExportService.exportPdf(
-          periodLabel: _periodTitle,
-          transactions: txs,
-          categoryBreakdown: byCat,
-          totalIncome: totalInc,
-          totalExpense: totalExp,
-        );
-      }
+      final path = switch (format) {
+        'CSV' => await ReportExportService.exportCsv(
+            periodLabel: _periodTitle,
+            transactions: txs,
+            categoryBreakdown: byCat,
+            totalIncome: totalInc,
+            totalExpense: totalExp,
+          ),
+        'XLSX' => await ReportExportService.exportXlsx(
+            periodLabel: _periodTitle,
+            transactions: txs,
+            categoryBreakdown: byCat,
+            totalIncome: totalInc,
+            totalExpense: totalExp,
+          ),
+        _ => await ReportExportService.exportPdf(
+            periodLabel: _periodTitle,
+            transactions: txs,
+            categoryBreakdown: byCat,
+            totalIncome: totalInc,
+            totalExpense: totalExp,
+          ),
+      };
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 6),
-          content: Text('Arquivo $format salvo em: $path'),
+          content: Text('Arquivo $format salvo em Downloads'),
           action: (!kIsWeb && Platform.isWindows)
               ? SnackBarAction(
-                  label: 'Abrir Pasta',
+                  label: 'Abrir pasta',
                   onPressed: () => ReportExportService.revealFileInExplorer(path),
                 )
               : null,
@@ -195,151 +188,115 @@ class _ReportsScreenState extends State<ReportsScreen> {
         final byCategory = nexoStore.categoryExpensesForPeriod(activeMonths);
         final periodTransactions = _transactionsInPeriod();
 
-        // Month-over-month variation for Mensal mode
-        double? prevMonthDiffPct;
-        if (_periodIndex == 0) {
-          final prevDt = DateTime(_selectedYear, _selectedMonth - 1, 1);
-          final prevExp = nexoStore.consumptionExpenseForMonthCents(prevDt.year, prevDt.month);
-          if (prevExp > 0) {
-            prevMonthDiffPct = ((totalExpenseCents - prevExp) / prevExp) * 100.0;
-          }
-        }
-
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Relatórios & Análise Financeira'),
+            title: const Text('Relatórios'),
+            actions: [
+              PopupMenuButton<String>(
+                tooltip: 'Exportar relatório',
+                onSelected: (fmt) => _handleExport(
+                  fmt,
+                  periodTransactions,
+                  byCategory,
+                  totalIncomeCents / 100.0,
+                  totalExpenseCents / 100.0,
+                ),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'PDF', child: Text('Exportar resumo em PDF')),
+                  PopupMenuItem(value: 'XLSX', child: Text('Exportar planilha Excel (.xlsx)')),
+                  PopupMenuItem(value: 'CSV', child: Text('Exportar dados em CSV')),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.download_rounded, size: 18, color: AppColors.primary),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Exportar',
+                        style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600, fontSize: 14),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+            ],
           ),
           body: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1080),
+              constraints: const BoxConstraints(maxWidth: 1060),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
+                padding: EdgeInsets.fromLTRB(isWide ? 28 : 20, 8, isWide ? 28 : 20, 48),
                 children: [
-                  // Top Controls Row: Period Mode + Period Selector + Chart Type
+                  // Clean Period Bar
                   Wrap(
                     spacing: 16,
                     runSpacing: 12,
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      SegmentedButton<int>(
-                        segments: const [
-                          ButtonSegment(value: 0, label: Text('Mensal')),
-                          ButtonSegment(value: 1, label: Text('Trimestral')),
-                          ButtonSegment(value: 2, label: Text('Anual')),
-                        ],
-                        selected: {_periodIndex},
-                        onSelectionChanged: (s) => setState(() => _periodIndex = s.first),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).cardTheme.color,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: Theme.of(context).dividerColor),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: 'Período anterior',
-                              icon: const Icon(Icons.chevron_left_rounded),
-                              onPressed: _prevPeriod,
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              child: Text(
-                                _periodTitle,
-                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Próximo período',
-                              icon: const Icon(Icons.chevron_right_rounded),
-                              onPressed: _nextPeriod,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-
-                  // 3 Summary KPI Cards for Selected Period
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final cols = constraints.maxWidth >= 720 ? 3 : 1;
-                      final w = (constraints.maxWidth - (12 * (cols - 1))) / cols;
-                      return Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          SizedBox(
-                            width: w,
-                            child: _MetricSummaryCard(
-                              label: 'Receitas no período',
-                              value: AppFormatters.currencyFromCents(totalIncomeCents),
-                              detail: '${periodTransactions.where((t) => t.isIncome).length} entradas',
-                              color: AppColors.income,
-                            ),
-                          ),
-                          SizedBox(
-                            width: w,
-                            child: _MetricSummaryCard(
-                              label: 'Despesas de consumo',
-                              value: AppFormatters.currencyFromCents(totalExpenseCents),
-                              detail: prevMonthDiffPct == null
-                                  ? '${byCategory.length} categorias ativas'
-                                  : '${prevMonthDiffPct >= 0 ? '+' : ''}${prevMonthDiffPct.toStringAsFixed(1)}% vs mês anterior',
-                              color: AppColors.expense,
-                            ),
-                          ),
-                          SizedBox(
-                            width: w,
-                            child: _MetricSummaryCard(
-                              label: 'Resultado líquido',
-                              value: AppFormatters.currencyFromCents(netCents),
-                              detail: netCents >= 0 ? 'Superávit no período' : 'Déficit no período',
-                              color: netCents >= 0 ? AppColors.primary : AppColors.expense,
-                            ),
-                          ),
+                          _PeriodPill(label: 'Mensal', selected: _periodIndex == 0, onTap: () => setState(() => _periodIndex = 0)),
+                          const SizedBox(width: 8),
+                          _PeriodPill(label: 'Trimestral', selected: _periodIndex == 1, onTap: () => setState(() => _periodIndex = 1)),
+                          const SizedBox(width: 8),
+                          _PeriodPill(label: 'Anual', selected: _periodIndex == 2, onTap: () => setState(() => _periodIndex = 2)),
                         ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Chart Mode Selector
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      const Text('Visualização:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                      ChoiceChip(
-                        avatar: const Icon(Icons.bar_chart_rounded, size: 17),
-                        label: const Text('Comparativo (Barras)'),
-                        selected: _chartMode == ReportChartMode.comparisonBars,
-                        onSelected: (_) => setState(() => _chartMode = ReportChartMode.comparisonBars),
                       ),
-                      ChoiceChip(
-                        avatar: const Icon(Icons.show_chart_rounded, size: 17),
-                        label: const Text('Evolução Temporal (Linha)'),
-                        selected: _chartMode == ReportChartMode.trendLine,
-                        onSelected: (_) => setState(() => _chartMode = ReportChartMode.trendLine),
-                      ),
-                      ChoiceChip(
-                        avatar: const Icon(Icons.donut_large_rounded, size: 17),
-                        label: const Text('Por Categoria (Rosca)'),
-                        selected: _chartMode == ReportChartMode.categoryDonut,
-                        onSelected: (_) => setState(() => _chartMode = ReportChartMode.categoryDonut),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(icon: const Icon(Icons.chevron_left_rounded), onPressed: _prevPeriod),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 170),
+                            child: Text(
+                              _periodTitle,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          IconButton(icon: const Icon(Icons.chevron_right_rounded), onPressed: _nextPeriod),
+                        ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 22),
 
-                  // Main Chart + Category Ranking Side-by-Side on Wide Screens
+                  // Quiet Inline Summary Strip (Single calm card instead of 3 heavy boxes)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                      child: Wrap(
+                        spacing: 32,
+                        runSpacing: 16,
+                        alignment: WrapAlignment.spaceBetween,
+                        children: [
+                          _InlineStat(
+                            label: 'Receitas',
+                            value: AppFormatters.currencyFromCents(totalIncomeCents),
+                            color: AppColors.income,
+                          ),
+                          _InlineStat(
+                            label: 'Despesas',
+                            value: AppFormatters.currencyFromCents(totalExpenseCents),
+                            color: AppColors.expense,
+                          ),
+                          _InlineStat(
+                            label: 'Resultado do período',
+                            value: AppFormatters.currencyFromCents(netCents),
+                            color: netCents >= 0 ? AppColors.primary : AppColors.expense,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+
+                  // Spacious Chart + Category Breakdown
                   if (isWide)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,7 +305,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           flex: 7,
                           child: _buildChartCard(timeline, byCategory, totalExpenseCents / 100.0),
                         ),
-                        const SizedBox(width: 16),
+                        const SizedBox(width: 24),
                         Expanded(
                           flex: 5,
                           child: _buildCategoryRankingCard(byCategory, totalExpenseCents / 100.0),
@@ -357,91 +314,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     )
                   else ...[
                     _buildChartCard(timeline, byCategory, totalExpenseCents / 100.0),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 24),
                     _buildCategoryRankingCard(byCategory, totalExpenseCents / 100.0),
                   ],
-
-                  const SizedBox(height: 20),
-
-                  // Real Export Panel (CSV, XLSX, PDF)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Wrap(
-                        spacing: 16,
-                        runSpacing: 14,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Exportação Oficial de Dados e Relatórios',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Gera arquivo real na sua pasta Downloads referente a "$_periodTitle" (BRL).',
-                                style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                              ),
-                            ],
-                          ),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            children: [
-                              SizedBox(
-                                width: 135,
-                                height: 42,
-                                child: OutlinedButton.icon(
-                                  onPressed: () => _handleExport(
-                                    'CSV',
-                                    periodTransactions,
-                                    byCategory,
-                                    totalIncomeCents / 100.0,
-                                    totalExpenseCents / 100.0,
-                                  ),
-                                  icon: const Icon(Icons.table_rows_outlined, size: 17),
-                                  label: const Text('CSV'),
-                                ),
-                              ),
-                              SizedBox(
-                                width: 145,
-                                height: 42,
-                                child: OutlinedButton.icon(
-                                  onPressed: () => _handleExport(
-                                    'XLSX',
-                                    periodTransactions,
-                                    byCategory,
-                                    totalIncomeCents / 100.0,
-                                    totalExpenseCents / 100.0,
-                                  ),
-                                  icon: const Icon(Icons.grid_on_rounded, size: 17),
-                                  label: const Text('Excel XLSX'),
-                                ),
-                              ),
-                              SizedBox(
-                                width: 155,
-                                height: 42,
-                                child: ElevatedButton.icon(
-                                  onPressed: () => _handleExport(
-                                    'PDF',
-                                    periodTransactions,
-                                    byCategory,
-                                    totalIncomeCents / 100.0,
-                                    totalExpenseCents / 100.0,
-                                  ),
-                                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
-                                  label: const Text('Resumo PDF'),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -456,41 +331,61 @@ class _ReportsScreenState extends State<ReportsScreen> {
     Map<String, double> byCategory,
     double totalExpense,
   ) {
-    final subtitle = switch (_chartMode) {
-      ReportChartMode.comparisonBars =>
-        _periodIndex == 0 ? 'Comparativo dos últimos 4 meses até ${AppFormatters.shortMonthNames[_selectedMonth]}/$_selectedYear' : 'Receitas vs Despesas por mês do período',
-      ReportChartMode.trendLine => 'Curva de evolução de entradas e saídas ao longo dos meses',
-      ReportChartMode.categoryDonut => 'Participação percentual de cada categoria nas despesas de $_periodTitle',
-    };
-
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.all(26),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              switch (_chartMode) {
-                ReportChartMode.comparisonBars => 'Receitas vs Despesas de Consumo',
-                ReportChartMode.trendLine => 'Evolução Mensal (Receitas x Despesas)',
-                ReportChartMode.categoryDonut => 'Distribuição por Categoria',
-              },
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 4),
-            Text(subtitle, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
-            const SizedBox(height: 14),
-            if (_chartMode != ReportChartMode.categoryDonut)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 14),
-                child: Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  switch (_chartMode) {
+                    ReportChartMode.comparisonBars => 'Comparativo mensal',
+                    ReportChartMode.trendLine => 'Evolução ao longo do tempo',
+                    ReportChartMode.categoryDonut => 'Proporção por categoria',
+                  },
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    _LegendDot(color: AppColors.income, label: 'Receitas Efetivadas'),
-                    SizedBox(width: 18),
-                    _LegendDot(color: AppColors.expense, label: 'Despesas de Consumo'),
+                    _MiniModeChip(
+                      label: 'Barras',
+                      selected: _chartMode == ReportChartMode.comparisonBars,
+                      onTap: () => setState(() => _chartMode = ReportChartMode.comparisonBars),
+                    ),
+                    const SizedBox(width: 6),
+                    _MiniModeChip(
+                      label: 'Linha',
+                      selected: _chartMode == ReportChartMode.trendLine,
+                      onTap: () => setState(() => _chartMode = ReportChartMode.trendLine),
+                    ),
+                    const SizedBox(width: 6),
+                    _MiniModeChip(
+                      label: 'Rosca',
+                      selected: _chartMode == ReportChartMode.categoryDonut,
+                      onTap: () => setState(() => _chartMode = ReportChartMode.categoryDonut),
+                    ),
                   ],
                 ),
+              ],
+            ),
+            if (_chartMode != ReportChartMode.categoryDonut) ...[
+              const SizedBox(height: 16),
+              const Row(
+                children: [
+                  _LegendDot(color: AppColors.income, label: 'Receitas'),
+                  SizedBox(width: 20),
+                  _LegendDot(color: AppColors.expense, label: 'Despesas'),
+                ],
               ),
+            ],
+            const SizedBox(height: 24),
             SizedBox(
               height: 270,
               child: switch (_chartMode) {
@@ -518,12 +413,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
     if (points.every((p) => p.inc == 0 && p.exp == 0)) {
       return const EmptyStateView(
         icon: Icons.bar_chart_rounded,
-        title: 'Sem movimentações nesta janela',
-        subtitle: 'Navegue para meses com lançamentos (ex: Out–Dez 2026) ou registre dados.',
+        title: 'Sem dados nesta janela',
+        subtitle: 'Altere o período acima para meses com movimentações.',
       );
     }
 
-    final roundedMaxY = (maxY * 1.2);
+    final roundedMaxY = maxY * 1.2;
     final interval = roundedMaxY / 4;
 
     return BarChart(
@@ -557,23 +452,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
               interval: interval > 0 ? interval : 100,
               getTitlesWidget: (val, _) => Text(
                 AppFormatters.compactCurrency(val),
-                style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
               ),
             ),
           ),
           bottomTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
-              reservedSize: 30,
+              reservedSize: 32,
               getTitlesWidget: (val, _) {
                 final idx = val.toInt();
                 if (idx < 0 || idx >= points.length) return const SizedBox.shrink();
                 return Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    points[idx].label,
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                  ),
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(points[idx].label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                 );
               },
             ),
@@ -623,8 +515,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
     if (incSpots.every((s) => s.y == 0) && expSpots.every((s) => s.y == 0)) {
       return const EmptyStateView(
         icon: Icons.show_chart_rounded,
-        title: 'Sem histórico para traçar linha',
-        subtitle: 'Adicione movimentações para visualizar a tendência mensal.',
+        title: 'Sem histórico nesta janela',
+        subtitle: 'Altere o período acima para visualizar a curva.',
       );
     }
 
@@ -643,15 +535,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
         borderData: FlBorderData(show: false),
         lineTouchData: LineTouchData(
           touchTooltipData: LineTouchTooltipData(
-            getTooltipItems: (touchedSpots) {
-              return touchedSpots.map((spot) {
-                final label = spot.barIndex == 0 ? 'Receita' : 'Despesa';
-                return LineTooltipItem(
-                  '$label: ${AppFormatters.currency(spot.y)}',
-                  const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
-                );
-              }).toList();
-            },
+            getTooltipItems: (spots) => spots.map((spot) {
+              final label = spot.barIndex == 0 ? 'Receita' : 'Despesa';
+              return LineTooltipItem(
+                '$label: ${AppFormatters.currency(spot.y)}',
+                const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
+              );
+            }).toList(),
           ),
         ),
         titlesData: FlTitlesData(
@@ -664,7 +554,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               interval: interval > 0 ? interval : 100,
               getTitlesWidget: (val, _) => Text(
                 AppFormatters.compactCurrency(val),
-                style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
               ),
             ),
           ),
@@ -672,15 +562,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
             sideTitles: SideTitles(
               showTitles: true,
               interval: 1,
-              reservedSize: 30,
+              reservedSize: 32,
               getTitlesWidget: (val, _) {
                 final idx = val.toInt();
                 if (idx < 0 || idx >= timeline.length) return const SizedBox.shrink();
                 return Padding(
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.only(top: 10),
                   child: Text(
                     AppFormatters.shortMonthNames[timeline[idx].month],
-                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                   ),
                 );
               },
@@ -693,18 +583,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
             isCurved: true,
             preventCurveOverShooting: true,
             color: AppColors.income,
-            barWidth: 3.2,
+            barWidth: 3,
             dotData: const FlDotData(show: true),
-            belowBarData: BarAreaData(show: true, color: AppColors.income.withValues(alpha: 0.10)),
+            belowBarData: BarAreaData(show: true, color: AppColors.income.withValues(alpha: 0.08)),
           ),
           LineChartBarData(
             spots: expSpots,
             isCurved: true,
             preventCurveOverShooting: true,
             color: AppColors.expense,
-            barWidth: 3.2,
+            barWidth: 3,
             dotData: const FlDotData(show: true),
-            belowBarData: BarAreaData(show: true, color: AppColors.expense.withValues(alpha: 0.08)),
+            belowBarData: BarAreaData(show: true, color: AppColors.expense.withValues(alpha: 0.06)),
           ),
         ],
       ),
@@ -717,7 +607,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       return const EmptyStateView(
         icon: Icons.donut_large_rounded,
         title: 'Sem despesas no período',
-        subtitle: 'Não há gastos registrados para gerar o gráfico de rosca.',
+        subtitle: 'Não há gastos registrados neste intervalo.',
       );
     }
 
@@ -739,19 +629,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 });
               },
             ),
-            centerSpaceRadius: 62,
-            sectionsSpace: 2,
+            centerSpaceRadius: 68,
+            sectionsSpace: 3,
             sections: entries.asMap().entries.map((e) {
               final idx = e.key;
               final val = e.value.value;
-              final pct = totalExpense > 0 ? (val / totalExpense) * 100 : 0.0;
               final touched = idx == _touchedPieIndex;
               return PieChartSectionData(
                 color: AppColors.chartPalette[idx % AppColors.chartPalette.length],
                 value: val,
-                radius: touched ? 54 : 46,
-                title: pct >= 8 ? '${pct.toStringAsFixed(0)}%' : '',
-                titleStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12),
+                radius: touched ? 46 : 38,
+                showTitle: false,
               );
             }).toList(),
           ),
@@ -759,10 +647,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
         Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Total', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            const Text('Despesas', style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+            const SizedBox(height: 2),
             Text(
               AppFormatters.compactCurrency(totalExpense),
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
           ],
         ),
@@ -774,19 +663,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final entries = byCategory.entries.toList();
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.all(26),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Detalhamento por Categoria', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            Text('Ranking de consumo em $_periodTitle', style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
-            const SizedBox(height: 16),
+            const Text('Gastos por categoria', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 20),
             if (entries.isEmpty)
               const Padding(
-                padding: EdgeInsets.symmetric(vertical: 32),
+                padding: EdgeInsets.symmetric(vertical: 40),
                 child: Center(
-                  child: Text('Sem despesas neste período.', style: TextStyle(color: AppColors.textSecondary)),
+                  child: Text('Sem gastos registrados neste período.', style: TextStyle(color: AppColors.textSecondary)),
                 ),
               )
             else
@@ -798,30 +685,43 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 final color = AppColors.chartPalette[idx % AppColors.chartPalette.length];
 
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
+                  padding: const EdgeInsets.only(bottom: 18),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
                           Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 10),
                           Expanded(
-                            child: Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                            child: Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                           ),
                           Text(
-                            '${(ratio * 100).toStringAsFixed(1)}% • ${AppFormatters.currency(val)}',
-                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                            '${(ratio * 100).round()}%',
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 13,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            AppFormatters.currency(val),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(5),
+                        borderRadius: BorderRadius.circular(4),
                         child: LinearProgressIndicator(
                           value: ratio,
-                          minHeight: 7,
-                          backgroundColor: color.withValues(alpha: 0.14),
+                          minHeight: 5,
+                          backgroundColor: color.withValues(alpha: 0.12),
                           valueColor: AlwaysStoppedAnimation<Color>(color),
                         ),
                       ),
@@ -836,33 +736,93 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 }
 
-class _MetricSummaryCard extends StatelessWidget {
+class _InlineStat extends StatelessWidget {
   final String label;
   final String value;
-  final String detail;
   final Color color;
 
-  const _MetricSummaryCard({
-    required this.label,
-    required this.value,
-    required this.detail,
-    required this.color,
-  });
+  const _InlineStat({required this.label, required this.value, required this.color});
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
-            const SizedBox(height: 6),
-            Text(value, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: color)),
-            const SizedBox(height: 4),
-            Text(detail, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+        const SizedBox(height: 6),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: color,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PeriodPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _PeriodPill({required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        height: 38,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : (isDark ? AppColors.surfaceSoftDark : AppColors.surfaceSoft),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? Colors.white : (isDark ? Colors.white70 : AppColors.textPrimary),
+            fontWeight: FontWeight.w600,
+            fontSize: 13.5,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniModeChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _MiniModeChip({required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : (isDark ? AppColors.surfaceSoftDark : AppColors.surfaceSoft),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? Colors.white : (isDark ? Colors.white70 : AppColors.textPrimary),
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );
@@ -880,9 +840,9 @@ class _LegendDot extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 10, height: 10, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
+        Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 6),
-        Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+        Text(label, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, fontWeight: FontWeight.w500)),
       ],
     );
   }

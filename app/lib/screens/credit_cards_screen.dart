@@ -29,16 +29,16 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
         builder: (ctx, setModalState) => Center(
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
+            constraints: const BoxConstraints(maxWidth: 460),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+              padding: EdgeInsets.fromLTRB(28, 28, 28, MediaQuery.of(ctx).viewInsets.bottom + 28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('Novo Cartão de Crédito', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 16),
-                  TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nome do cartão (ex: XP Visa)')),
+                  const Text('Novo Cartão', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 18),
+                  TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nome do cartão')),
                   const SizedBox(height: 12),
                   TextField(
                     controller: limitCtrl,
@@ -52,7 +52,7 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
                         child: TextField(
                           controller: closeCtrl,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Dia fechamento'),
+                          decoration: const InputDecoration(labelText: 'Fechamento'),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -60,7 +60,7 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
                         child: TextField(
                           controller: dueCtrl,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Dia vencimento'),
+                          decoration: const InputDecoration(labelText: 'Vencimento'),
                         ),
                       ),
                     ],
@@ -68,7 +68,7 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: accId,
-                    decoration: const InputDecoration(labelText: 'Conta para pagamento da fatura'),
+                    decoration: const InputDecoration(labelText: 'Conta de débito da fatura'),
                     items: nexoStore.accounts
                         .map((a) => DropdownMenuItem(value: a.id, child: Text(a.name)))
                         .toList(),
@@ -90,7 +90,7 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
                       ));
                       Navigator.pop(ctx);
                     },
-                    child: const Text('Salvar Cartão'),
+                    child: const Text('Salvar cartão'),
                   ),
                 ],
               ),
@@ -118,21 +118,16 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
         builder: (ctx, setModalState) => Center(
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
+            constraints: const BoxConstraints(maxWidth: 460),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+              padding: EdgeInsets.fromLTRB(28, 28, 28, MediaQuery.of(ctx).viewInsets.bottom + 28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('Nova Compra no Cartão', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Parcelas são distribuídas automaticamente entre as faturas sem duplicar despesas ao quitar.',
-                    style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Descrição da compra')),
+                  const Text('Registrar compra no cartão', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 18),
+                  TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Descrição')),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -189,11 +184,8 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
                         purchaseDate: DateTime(2026, 12, 5),
                       );
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Compra parcelada em ${installments}x lançada nas faturas!')),
-                      );
                     },
-                    child: const Text('Lançar Compra no Cartão'),
+                    child: const Text('Lançar compra'),
                   ),
                 ],
               ),
@@ -209,15 +201,16 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
     return ListenableBuilder(
       listenable: nexoStore,
       builder: (context, _) {
+        final isWide = MediaQuery.of(context).size.width >= 820;
         final cards = nexoStore.creditCards;
         if (cards.isEmpty) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Cartões & Faturas')),
+            appBar: AppBar(title: const Text('Cartões')),
             body: EmptyStateView(
               icon: Icons.credit_card_off_rounded,
               title: 'Nenhum cartão cadastrado',
-              subtitle: 'Cadastre seus cartões para controlar limites, parcelamentos e faturas sem duplicidade.',
-              actionLabel: 'Novo Cartão',
+              subtitle: 'Adicione um cartão para acompanhar limites e faturas.',
+              actionLabel: 'Novo cartão',
               onAction: () => _showNewCardSheet(context),
             ),
           );
@@ -231,55 +224,85 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Cartões & Faturas'),
+            title: const Text('Cartões'),
             actions: [
               TextButton.icon(
                 onPressed: () => _showNewCardSheet(context),
                 icon: const Icon(Icons.add_card_rounded, size: 18),
-                label: const Text('Novo Cartão'),
+                label: const Text('Novo cartão'),
               ),
-              const SizedBox(width: 8),
+              if (isWide) ...[
+                const SizedBox(width: 8),
+                ElevatedButton.icon(
+                  onPressed: () => _showNewPurchaseSheet(context, activeCard),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Nova compra'),
+                ),
+              ],
+              const SizedBox(width: 20),
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-            onPressed: () => _showNewPurchaseSheet(context, activeCard),
-            icon: const Icon(Icons.add_shopping_cart_rounded),
-            label: const Text('Compra / Parcelado'),
-          ),
+          floatingActionButton: isWide
+              ? null
+              : FloatingActionButton(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  onPressed: () => _showNewPurchaseSheet(context, activeCard),
+                  child: const Icon(Icons.add_rounded),
+                ),
           body: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 960),
+              constraints: const BoxConstraints(maxWidth: 920),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 88),
+                padding: EdgeInsets.fromLTRB(isWide ? 28 : 20, 8, isWide ? 28 : 20, 48),
                 children: [
-                  // Card Selector Chips
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: cards.map((c) {
-                      final selected = c.id == activeCard.id;
-                      return ChoiceChip(
-                        label: Text(c.name),
-                        selected: selected,
-                        onSelected: (_) => setState(() => _selectedCardId = c.id),
-                      );
-                    }).toList(),
+                  // Card Selector Pills
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: cards.map((c) {
+                        final selected = c.id == activeCard.id;
+                        final isDark = Theme.of(context).brightness == Brightness.dark;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 10),
+                          child: GestureDetector(
+                            onTap: () => setState(() => _selectedCardId = c.id),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 150),
+                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? AppColors.primary
+                                    : (isDark ? AppColors.surfaceSoftDark : AppColors.surfaceSoft),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                c.name,
+                                style: TextStyle(
+                                  color: selected ? Colors.white : (isDark ? Colors.white70 : AppColors.textPrimary),
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 20),
 
-                  // Selected Card Summary Banner
+                  // Clean Card Hero
                   Container(
-                    padding: const EdgeInsets.all(22),
+                    padding: const EdgeInsets.all(26),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
                         colors: [Color(0xFF1E1B4B), AppColors.primaryDark],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
-                      borderRadius: BorderRadius.circular(22),
+                      borderRadius: BorderRadius.circular(24),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -287,45 +310,53 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(activeCard.name, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
                             Text(
-                              'Fecha dia ${activeCard.closingDay} • Vence dia ${activeCard.dueDay}',
-                              style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                              activeCard.name,
+                              style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800),
+                            ),
+                            Text(
+                              'Fecha dia ${activeCard.closingDay}  •  Vence dia ${activeCard.dueDay}',
+                              style: const TextStyle(color: Colors.white70, fontSize: 13),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 22),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text('Limite disponível estimado', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                                const Text('Limite disponível', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                                const SizedBox(height: 4),
                                 Text(
                                   AppFormatters.currencyFromCents(availableCents),
-                                  style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w800,
+                                    fontFeatures: [FontFeature.tabularFigures()],
+                                  ),
                                 ),
                               ],
                             ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                const Text('Limite total', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                                Text(
-                                  AppFormatters.currencyFromCents(activeCard.limitCents),
-                                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
-                                ),
-                              ],
+                            Text(
+                              'Total ${AppFormatters.currencyFromCents(activeCard.limitCents)}',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 14,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 16),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(6),
                           child: LinearProgressIndicator(
                             value: usedRatio,
-                            minHeight: 8,
+                            minHeight: 6,
                             backgroundColor: Colors.white24,
                             valueColor: AlwaysStoppedAnimation<Color>(
                               usedRatio > 0.85 ? AppColors.expense : const Color(0xFF38BDF8),
@@ -335,17 +366,17 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 28),
 
-                  const Text('Faturas por Competência', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 10),
+                  const Text('Faturas', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 14),
                   if (invoices.isEmpty)
                     Card(
                       child: EmptyStateView(
                         icon: Icons.receipt_long_rounded,
-                        title: 'Nenhuma compra neste cartão',
-                        subtitle: 'Lance compras à vista ou parceladas para acompanhar as faturas.',
-                        actionLabel: 'Nova Compra',
+                        title: 'Sem faturas geradas',
+                        subtitle: 'Registre compras no cartão para acompanhar as parcelas mensais.',
+                        actionLabel: 'Nova compra',
                         onAction: () => _showNewPurchaseSheet(context, activeCard),
                       ),
                     )
@@ -358,10 +389,10 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
                       };
 
                       return Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
+                        padding: const EdgeInsets.only(bottom: 16),
                         child: Card(
                           child: Padding(
-                            padding: const EdgeInsets.all(18),
+                            padding: const EdgeInsets.all(22),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -371,71 +402,71 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
                                     Row(
                                       children: [
                                         Text(
-                                          'Fatura ${AppFormatters.monthNames[inv.month]} ${inv.year}',
+                                          '${AppFormatters.monthNames[inv.month]} ${inv.year}',
                                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                                         ),
                                         const SizedBox(width: 10),
                                         Container(
                                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                                           decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(12)),
-                                          child: Text(badgeLabel, style: TextStyle(color: badgeColor, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                          child: Text(
+                                            badgeLabel,
+                                            style: TextStyle(color: badgeColor, fontSize: 12, fontWeight: FontWeight.w700),
+                                          ),
                                         ),
                                       ],
                                     ),
-                                    Text(
-                                      AppFormatters.currencyFromCents(inv.totalCents),
-                                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                                    Row(
+                                      children: [
+                                        Text(
+                                          AppFormatters.currencyFromCents(inv.totalCents),
+                                          style: const TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w800,
+                                            fontFeatures: [FontFeature.tabularFigures()],
+                                          ),
+                                        ),
+                                        if (inv.status != InvoiceStatus.paid) ...[
+                                          const SizedBox(width: 14),
+                                          TextButton(
+                                            onPressed: () {
+                                              nexoStore.payInvoice(inv, activeCard.paymentAccountId);
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                SnackBar(content: Text('Fatura ${AppFormatters.monthNames[inv.month]} paga!')),
+                                              );
+                                            },
+                                            child: const Text('Quitar'),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Vencimento: ${AppFormatters.shortDate(inv.dueDate)} • Conta débito: ${nexoStore.accountName(activeCard.paymentAccountId)}',
-                                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                                ),
-                                const Divider(height: 22),
+                                const SizedBox(height: 16),
                                 ...inv.items.map((item) => Padding(
-                                      padding: const EdgeInsets.only(bottom: 8),
+                                      padding: const EdgeInsets.symmetric(vertical: 6),
                                       child: Row(
                                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
                                           Expanded(
-                                            child: Text(
-                                              '${item.description} • ${item.category}',
-                                              style: const TextStyle(fontSize: 13.5),
-                                            ),
+                                            child: Text(item.description, style: const TextStyle(fontSize: 14)),
                                           ),
                                           Text(
+                                            item.category,
+                                            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                                          ),
+                                          const SizedBox(width: 16),
+                                          Text(
                                             AppFormatters.currencyFromCents(item.amountCents),
-                                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 14,
+                                              fontFeatures: [FontFeature.tabularFigures()],
+                                            ),
                                           ),
                                         ],
                                       ),
                                     )),
-                                if (inv.status != InvoiceStatus.paid) ...[
-                                  const SizedBox(height: 12),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: SizedBox(
-                                      width: 210,
-                                      height: 42,
-                                      child: ElevatedButton.icon(
-                                        onPressed: () {
-                                          nexoStore.payInvoice(inv, activeCard.paymentAccountId);
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                'Fatura quitada usando ${nexoStore.accountName(activeCard.paymentAccountId)} (sem duplicar despesas)!',
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                        icon: const Icon(Icons.check_rounded, size: 18),
-                                        label: const Text('Quitar Fatura'),
-                                      ),
-                                    ),
-                                  ),
-                                ],
                               ],
                             ),
                           ),

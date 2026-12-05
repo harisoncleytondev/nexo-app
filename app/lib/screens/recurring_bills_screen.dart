@@ -14,6 +14,7 @@ class RecurringBillsScreen extends StatefulWidget {
 class _RecurringBillsScreenState extends State<RecurringBillsScreen> with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   String _searchQuery = '';
+  bool _showSearch = false;
   String _statusFilter = 'Todas';
 
   @override
@@ -41,21 +42,21 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> with Single
         builder: (ctx, setModalState) => Center(
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
+            constraints: const BoxConstraints(maxWidth: 460),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+              padding: EdgeInsets.fromLTRB(28, 28, 28, MediaQuery.of(ctx).viewInsets.bottom + 28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    isRulesTab ? 'Nova Regra Recorrente' : 'Nova Conta a Pagar (Obrigação)',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                    isRulesTab ? 'Nova regra recorrente' : 'Nova conta a pagar',
+                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   TextField(
                     controller: titleCtrl,
-                    decoration: const InputDecoration(labelText: 'Descrição (ex: Energia, Condomínio)'),
+                    decoration: const InputDecoration(labelText: 'Descrição'),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -74,7 +75,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> with Single
                         child: TextField(
                           controller: dayCtrl,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Dia venc. (1-28)'),
+                          decoration: const InputDecoration(labelText: 'Dia (1-28)'),
                         ),
                       ),
                     ],
@@ -83,7 +84,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> with Single
                   if (isRulesTab) ...[
                     DropdownButtonFormField<RecurrenceFrequency>(
                       initialValue: frequency,
-                      decoration: const InputDecoration(labelText: 'Periodicidade'),
+                      decoration: const InputDecoration(labelText: 'Frequência'),
                       items: const [
                         DropdownMenuItem(value: RecurrenceFrequency.weekly, child: Text('Semanal')),
                         DropdownMenuItem(value: RecurrenceFrequency.monthly, child: Text('Mensal')),
@@ -102,7 +103,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> with Single
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: accountId,
-                    decoration: const InputDecoration(labelText: 'Conta prevista para baixa'),
+                    decoration: const InputDecoration(labelText: 'Conta'),
                     items: nexoStore.accounts
                         .map((a) => DropdownMenuItem(value: a.id, child: Text(a.name)))
                         .toList(),
@@ -156,6 +157,8 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> with Single
     return ListenableBuilder(
       listenable: nexoStore,
       builder: (context, _) {
+        final isWide = MediaQuery.of(context).size.width >= 820;
+
         final obligations = nexoStore.billObligations.where((b) {
           if (_statusFilter == 'Pendentes' && b.status != BillStatus.pending) return false;
           if (_statusFilter == 'Atrasadas' && b.status != BillStatus.overdue) return false;
@@ -173,196 +176,240 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> with Single
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Obrigações & Recorrências'),
+            title: _showSearch
+                ? TextField(
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      hintText: 'Buscar conta ou regra...',
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                    ),
+                    onChanged: (v) => setState(() => _searchQuery = v),
+                  )
+                : const Text('Contas & Recorrências'),
             actions: [
-              TextButton.icon(
-                onPressed: () => _showAddSheet(context),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Adicionar'),
+              IconButton(
+                icon: Icon(_showSearch ? Icons.close_rounded : Icons.search_rounded),
+                onPressed: () {
+                  setState(() {
+                    _showSearch = !_showSearch;
+                    if (!_showSearch) _searchQuery = '';
+                  });
+                },
               ),
-              const SizedBox(width: 12),
+              if (isWide)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: ElevatedButton.icon(
+                    onPressed: () => _showAddSheet(context),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Adicionar'),
+                  ),
+                ),
+              const SizedBox(width: 20),
             ],
             bottom: TabBar(
               controller: _tabController,
               labelColor: AppColors.primary,
               indicatorColor: AppColors.primary,
+              dividerColor: Theme.of(context).dividerColor,
               tabs: const [
-                Tab(text: 'Contas do Mês (Obrigações)'),
-                Tab(text: 'Regras Recorrentes'),
+                Tab(text: 'Vencimentos do mês'),
+                Tab(text: 'Contas recorrentes'),
               ],
             ),
           ),
+          floatingActionButton: isWide
+              ? null
+              : FloatingActionButton(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  onPressed: () => _showAddSheet(context),
+                  child: const Icon(Icons.add_rounded),
+                ),
           body: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 960),
-              child: Column(
+              constraints: const BoxConstraints(maxWidth: 920),
+              child: TabBarView(
+                controller: _tabController,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            decoration: const InputDecoration(
-                              hintText: 'Buscar obrigação ou regra...',
-                              prefixIcon: Icon(Icons.search_rounded),
-                            ),
-                            onChanged: (v) => setState(() => _searchQuery = v),
-                          ),
+                  // Tab 0: Obligations
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(isWide ? 28 : 20, 16, isWide ? 28 : 20, 8),
+                        child: Wrap(
+                          spacing: 8,
+                          children: ['Todas', 'Pendentes', 'Atrasadas', 'Pagas'].map((s) {
+                            final selected = _statusFilter == s;
+                            final isDark = Theme.of(context).brightness == Brightness.dark;
+                            return GestureDetector(
+                              onTap: () => setState(() => _statusFilter = s),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? AppColors.primary
+                                      : (isDark ? AppColors.surfaceSoftDark : AppColors.surfaceSoft),
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                child: Text(
+                                  s,
+                                  style: TextStyle(
+                                    color: selected ? Colors.white : (isDark ? Colors.white70 : AppColors.textPrimary),
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
                         ),
-                        const SizedBox(width: 12),
-                        DropdownButton<String>(
-                          value: _statusFilter,
-                          items: ['Todas', 'Pendentes', 'Atrasadas', 'Pagas']
-                              .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                              .toList(),
-                          onChanged: (v) => setState(() => _statusFilter = v ?? 'Todas'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: TabBarView(
-                      controller: _tabController,
-                      children: [
-                        // Tab 0: Obligations
-                        obligations.isEmpty
+                      ),
+                      Expanded(
+                        child: obligations.isEmpty
                             ? EmptyStateView(
                                 icon: Icons.task_alt_rounded,
-                                title: 'Nenhuma obrigação encontrada',
-                                subtitle: 'Obrigações futuras não alteram seu saldo atual até serem efetivamente pagas.',
-                                actionLabel: 'Nova Conta a Pagar',
+                                title: 'Nenhuma conta neste filtro',
+                                subtitle: 'Adicione uma conta a pagar ou altere o filtro acima.',
+                                actionLabel: 'Adicionar conta',
                                 onAction: () => _showAddSheet(context),
                               )
-                            : ListView.builder(
-                                padding: const EdgeInsets.all(20),
-                                itemCount: obligations.length,
-                                itemBuilder: (context, idx) {
-                                  final bill = obligations[idx];
-                                  final (label, color, bg) = switch (bill.status) {
-                                    BillStatus.paid => ('Paga', AppColors.income, AppColors.incomeSoft),
-                                    BillStatus.overdue => ('Atrasada', AppColors.expense, AppColors.expenseSoft),
-                                    BillStatus.canceled => ('Cancelada', AppColors.textSecondary, AppColors.border),
-                                    BillStatus.pending => ('Pendente', AppColors.warning, AppColors.warningSoft),
-                                  };
+                            : ListView(
+                                padding: EdgeInsets.fromLTRB(isWide ? 28 : 20, 10, isWide ? 28 : 20, 48),
+                                children: [
+                                  Card(
+                                    child: Column(
+                                      children: obligations.asMap().entries.map((entry) {
+                                        final idx = entry.key;
+                                        final bill = entry.value;
+                                        final isLast = idx == obligations.length - 1;
+                                        final (label, color) = switch (bill.status) {
+                                          BillStatus.paid => ('Paga', AppColors.income),
+                                          BillStatus.overdue => ('Atrasada', AppColors.expense),
+                                          BillStatus.canceled => ('Cancelada', AppColors.textSecondary),
+                                          BillStatus.pending => ('Pendente', AppColors.warning),
+                                        };
 
-                                  return Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
-                                    child: Card(
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(16),
-                                        child: Row(
+                                        return Column(
                                           children: [
-                                            CircleAvatar(
-                                              backgroundColor: bg,
-                                              child: Icon(
-                                                bill.status == BillStatus.paid
-                                                    ? Icons.check_rounded
-                                                    : Icons.calendar_today_rounded,
-                                                color: color,
-                                                size: 19,
+                                            Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+                                              child: Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                                      children: [
+                                                        Text(bill.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                                                        const SizedBox(height: 4),
+                                                        Text(
+                                                          'Vence ${AppFormatters.dayMonth(bill.dueDate)}  •  $label',
+                                                          style: TextStyle(fontSize: 12.5, color: color, fontWeight: FontWeight.w500),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    AppFormatters.currencyFromCents(bill.amountCents),
+                                                    style: const TextStyle(
+                                                      fontWeight: FontWeight.w700,
+                                                      fontSize: 15.5,
+                                                      fontFeatures: [FontFeature.tabularFigures()],
+                                                    ),
+                                                  ),
+                                                  if (bill.status != BillStatus.paid) ...[
+                                                    const SizedBox(width: 14),
+                                                    TextButton(
+                                                      onPressed: () {
+                                                        nexoStore.payObligation(bill.id, bill.accountId);
+                                                        ScaffoldMessenger.of(context).showSnackBar(
+                                                          SnackBar(content: Text('Conta "${bill.title}" paga!')),
+                                                        );
+                                                      },
+                                                      child: const Text('Pagar'),
+                                                    ),
+                                                  ],
+                                                ],
                                               ),
                                             ),
-                                            const SizedBox(width: 14),
+                                            if (!isLast) Divider(height: 1, indent: 22, color: Theme.of(context).dividerColor),
+                                          ],
+                                        );
+                                      }).toList(),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
+
+                  // Tab 1: Recurring Rules
+                  rules.isEmpty
+                      ? EmptyStateView(
+                          icon: Icons.autorenew_rounded,
+                          title: 'Sem contas recorrentes',
+                          subtitle: 'Cadastre contas fixas mensais como internet, energia ou assinaturas.',
+                          actionLabel: 'Nova recorrente',
+                          onAction: () => _showAddSheet(context),
+                        )
+                      : ListView(
+                          padding: EdgeInsets.fromLTRB(isWide ? 28 : 20, 20, isWide ? 28 : 20, 48),
+                          children: [
+                            Card(
+                              child: Column(
+                                children: rules.asMap().entries.map((entry) {
+                                  final idx = entry.key;
+                                  final rule = entry.value;
+                                  final isLast = idx == rules.length - 1;
+                                  return Column(
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 42,
+                                              height: 42,
+                                              decoration: const BoxDecoration(color: AppColors.surfaceSoft, shape: BoxShape.circle),
+                                              child: const Icon(Icons.wifi_tethering_rounded, color: AppColors.primary, size: 20),
+                                            ),
+                                            const SizedBox(width: 16),
                                             Expanded(
                                               child: Column(
                                                 crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
-                                                  Row(
-                                                    children: [
-                                                      Text(bill.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                                                      const SizedBox(width: 8),
-                                                      Container(
-                                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                                        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
-                                                        child: Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700)),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  const SizedBox(height: 4),
+                                                  Text(rule.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                                                  const SizedBox(height: 3),
                                                   Text(
-                                                    'Vencimento: ${AppFormatters.shortDate(bill.dueDate)} • ${bill.category} • ${nexoStore.accountName(bill.accountId)}',
-                                                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                                    'Todo dia ${rule.dueDay}  •  ${AppFormatters.currencyFromCents(rule.amountCents)}',
+                                                    style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                                                   ),
                                                 ],
                                               ),
                                             ),
-                                            Text(
-                                              AppFormatters.currencyFromCents(bill.amountCents),
-                                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                                            Switch(
+                                              value: rule.isActive,
+                                              activeThumbColor: Colors.white,
+                                              activeTrackColor: AppColors.primary,
+                                              onChanged: (v) => nexoStore.toggleRecurringRule(rule.id, v),
                                             ),
-                                            if (bill.status != BillStatus.paid) ...[
-                                              const SizedBox(width: 12),
-                                              SizedBox(
-                                                width: 120,
-                                                height: 38,
-                                                child: ElevatedButton(
-                                                  onPressed: () {
-                                                    nexoStore.payObligation(bill.id, bill.accountId);
-                                                    ScaffoldMessenger.of(context).showSnackBar(
-                                                      SnackBar(content: Text('Obrigação "${bill.title}" quitada!')),
-                                                    );
-                                                  },
-                                                  child: const Text('Pagar'),
-                                                ),
-                                              ),
-                                            ],
                                           ],
                                         ),
                                       ),
-                                    ),
+                                      if (!isLast) Divider(height: 1, indent: 80, color: Theme.of(context).dividerColor),
+                                    ],
                                   );
-                                },
+                                }).toList(),
                               ),
-
-                        // Tab 1: Recurring Rules
-                        rules.isEmpty
-                            ? EmptyStateView(
-                                icon: Icons.autorenew_rounded,
-                                title: 'Nenhuma regra recorrente',
-                                subtitle: 'Crie regras mensais, semanais ou anuais para gerar suas obrigações automaticamente.',
-                                actionLabel: 'Nova Regra',
-                                onAction: () => _showAddSheet(context),
-                              )
-                            : ListView.builder(
-                                padding: const EdgeInsets.all(20),
-                                itemCount: rules.length,
-                                itemBuilder: (context, idx) {
-                                  final rule = rules[idx];
-                                  final freqLabel = switch (rule.frequency) {
-                                    RecurrenceFrequency.weekly => 'Semanal',
-                                    RecurrenceFrequency.monthly => 'Mensal',
-                                    RecurrenceFrequency.yearly => 'Anual',
-                                  };
-                                  return Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
-                                    child: Card(
-                                      child: ListTile(
-                                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                        leading: const CircleAvatar(
-                                          backgroundColor: AppColors.surfaceSoft,
-                                          child: Icon(Icons.repeat_rounded, color: AppColors.primary),
-                                        ),
-                                        title: Text(rule.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                                        subtitle: Text(
-                                          '$freqLabel • Todo dia ${rule.dueDay} • ${AppFormatters.currencyFromCents(rule.amountCents)} • Aviso ${rule.notifyDaysBefore}d antes',
-                                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                                        ),
-                                        trailing: Switch(
-                                          value: rule.isActive,
-                                          activeThumbColor: Colors.white,
-                                          activeTrackColor: AppColors.primary,
-                                          onChanged: (v) => nexoStore.toggleRecurringRule(rule.id, v),
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                      ],
-                    ),
-                  ),
+                            ),
+                          ],
+                        ),
                 ],
               ),
             ),

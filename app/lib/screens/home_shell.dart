@@ -36,13 +36,13 @@ class _HomeShellState extends State<HomeShell> {
   ];
 
   final List<({IconData icon, String label})> _navItems = const [
-    (icon: Icons.dashboard_rounded, label: 'Início'),
-    (icon: Icons.swap_vert_circle_rounded, label: 'Movimentações'),
-    (icon: Icons.event_repeat_rounded, label: 'Contas & Fixas'),
+    (icon: Icons.home_rounded, label: 'Início'),
+    (icon: Icons.swap_horiz_rounded, label: 'Movimentações'),
+    (icon: Icons.event_repeat_rounded, label: 'Contas'),
     (icon: Icons.credit_card_rounded, label: 'Cartões'),
-    (icon: Icons.calendar_month_rounded, label: 'Agenda & To-Do'),
-    (icon: Icons.insights_rounded, label: 'Relatórios'),
-    (icon: Icons.smart_toy_rounded, label: 'Assistente IA'),
+    (icon: Icons.calendar_today_rounded, label: 'Agenda'),
+    (icon: Icons.bar_chart_rounded, label: 'Relatórios'),
+    (icon: Icons.auto_awesome_rounded, label: 'Assistente'),
   ];
 
   @override
@@ -54,7 +54,7 @@ class _HomeShellState extends State<HomeShell> {
     final softBg = isDark ? AppColors.surfaceSoftDark : AppColors.surfaceSoft;
 
     if (isDesktop) {
-      final sidebarWidth = _sidebarHidden ? 0.0 : (_sidebarExpanded ? 232.0 : 76.0);
+      final sidebarWidth = _sidebarHidden ? 0.0 : (_sidebarExpanded ? 216.0 : 72.0);
 
       return Scaffold(
         body: Row(
@@ -72,9 +72,9 @@ class _HomeShellState extends State<HomeShell> {
                   ? const SizedBox.shrink()
                   : Column(
                       children: [
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 20),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: Row(
                             mainAxisAlignment:
                                 _sidebarExpanded ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
@@ -83,37 +83,42 @@ class _HomeShellState extends State<HomeShell> {
                                 const Row(
                                   children: [
                                     Icon(Icons.account_balance_wallet_rounded, color: AppColors.primary, size: 24),
-                                    SizedBox(width: 8),
+                                    SizedBox(width: 10),
                                     Text(
                                       'Nexo',
                                       style: TextStyle(
                                         fontSize: 20,
                                         fontWeight: FontWeight.w800,
                                         color: AppColors.primary,
+                                        letterSpacing: -0.5,
                                       ),
                                     ),
                                   ],
                                 ),
                               IconButton(
-                                tooltip: _sidebarExpanded ? 'Recolher menu' : 'Expandir menu',
-                                icon: Icon(_sidebarExpanded ? Icons.chevron_left_rounded : Icons.chevron_right_rounded),
+                                visualDensity: VisualDensity.compact,
+                                tooltip: _sidebarExpanded ? 'Recolher' : 'Expandir',
+                                icon: Icon(
+                                  _sidebarExpanded ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
+                                  color: AppColors.textSecondary,
+                                ),
                                 onPressed: () => setState(() => _sidebarExpanded = !_sidebarExpanded),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 20),
                         Expanded(
                           child: ListView.builder(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
                             itemCount: _navItems.length,
                             itemBuilder: (context, idx) {
                               final item = _navItems[idx];
                               final selected = _currentIndex == idx;
                               return Padding(
-                                padding: const EdgeInsets.only(bottom: 4),
+                                padding: const EdgeInsets.only(bottom: 6),
                                 child: InkWell(
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(12),
                                   onTap: () => setState(() => _currentIndex = idx),
                                   child: AnimatedContainer(
                                     duration: const Duration(milliseconds: 160),
@@ -121,7 +126,7 @@ class _HomeShellState extends State<HomeShell> {
                                     padding: EdgeInsets.symmetric(horizontal: _sidebarExpanded ? 14 : 0),
                                     decoration: BoxDecoration(
                                       color: selected ? softBg : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(14),
+                                      borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: Row(
                                       mainAxisAlignment:
@@ -130,7 +135,7 @@ class _HomeShellState extends State<HomeShell> {
                                         Icon(
                                           item.icon,
                                           color: selected ? AppColors.primary : AppColors.textSecondary,
-                                          size: 21,
+                                          size: 20,
                                         ),
                                         if (_sidebarExpanded) ...[
                                           const SizedBox(width: 12),
@@ -144,7 +149,7 @@ class _HomeShellState extends State<HomeShell> {
                                                     ? AppColors.primary
                                                     : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
                                                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                                                fontSize: 13.5,
+                                                fontSize: 14,
                                               ),
                                             ),
                                           ),
@@ -157,9 +162,8 @@ class _HomeShellState extends State<HomeShell> {
                             },
                           ),
                         ),
-                        Divider(height: 1, color: borderCol),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          padding: const EdgeInsets.all(12),
                           child: Row(
                             mainAxisAlignment:
                                 _sidebarExpanded ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
@@ -171,12 +175,16 @@ class _HomeShellState extends State<HomeShell> {
                                       MaterialPageRoute(builder: (_) => const SettingsScreen()),
                                     );
                                   },
-                                  icon: const Icon(Icons.settings_outlined, size: 18),
-                                  label: const Text('Ajustes', style: TextStyle(fontSize: 13)),
+                                  icon: const Icon(Icons.settings_outlined, size: 18, color: AppColors.textSecondary),
+                                  label: const Text(
+                                    'Ajustes',
+                                    style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
+                                  ),
                                 ),
                               IconButton(
-                                tooltip: 'Ocultar barra lateral',
-                                icon: const Icon(Icons.dock_rounded, size: 19, color: AppColors.textSecondary),
+                                visualDensity: VisualDensity.compact,
+                                tooltip: 'Ocultar menu',
+                                icon: const Icon(Icons.view_sidebar_outlined, size: 19, color: AppColors.textSecondary),
                                 onPressed: () => setState(() => _sidebarHidden = true),
                               ),
                             ],
@@ -193,16 +201,16 @@ class _HomeShellState extends State<HomeShell> {
                   border: Border(right: BorderSide(color: borderCol, width: 1)),
                 ),
                 alignment: Alignment.topCenter,
-                padding: const EdgeInsets.only(top: 14),
+                padding: const EdgeInsets.only(top: 16),
                 child: IconButton(
-                  tooltip: 'Mostrar barra lateral',
+                  tooltip: 'Mostrar menu',
                   icon: const Icon(Icons.menu_rounded, color: AppColors.primary),
                   onPressed: () => setState(() => _sidebarHidden = false),
                 ),
               ),
             Expanded(
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
+                duration: const Duration(milliseconds: 180),
                 child: KeyedSubtree(
                   key: ValueKey(_currentIndex),
                   child: _screens[_currentIndex],
@@ -214,7 +222,6 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
 
-    // Mobile Bottom Navigation (shows 5 primary tabs + Drawer/More access)
     final mobileIndex = _currentIndex > 4 ? 4 : _currentIndex;
     return Scaffold(
       body: AnimatedSwitcher(
@@ -235,11 +242,11 @@ class _HomeShellState extends State<HomeShell> {
         },
         indicatorColor: softBg,
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_rounded), label: 'Início'),
-          NavigationDestination(icon: Icon(Icons.swap_vert_circle_rounded), label: 'Extrato'),
+          NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Início'),
+          NavigationDestination(icon: Icon(Icons.swap_horiz_rounded), label: 'Extrato'),
           NavigationDestination(icon: Icon(Icons.credit_card_rounded), label: 'Cartões'),
-          NavigationDestination(icon: Icon(Icons.calendar_month_rounded), label: 'Agenda'),
-          NavigationDestination(icon: Icon(Icons.apps_rounded), label: 'Mais'),
+          NavigationDestination(icon: Icon(Icons.calendar_today_rounded), label: 'Agenda'),
+          NavigationDestination(icon: Icon(Icons.more_horiz_rounded), label: 'Mais'),
         ],
       ),
     );
@@ -259,30 +266,30 @@ class _HomeShellState extends State<HomeShell> {
             children: [
               ListTile(
                 leading: const Icon(Icons.event_repeat_rounded, color: AppColors.primary),
-                title: const Text('Contas & Obrigações Recorrentes'),
+                title: const Text('Contas & Obrigações'),
                 onTap: () {
                   Navigator.pop(ctx);
                   setState(() => _currentIndex = 2);
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.insights_rounded, color: AppColors.primary),
-                title: const Text('Relatórios & Exportação'),
+                leading: const Icon(Icons.bar_chart_rounded, color: AppColors.primary),
+                title: const Text('Relatórios'),
                 onTap: () {
                   Navigator.pop(ctx);
                   setState(() => _currentIndex = 5);
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.smart_toy_rounded, color: AppColors.primary),
-                title: const Text('Assistente Financeiro IA'),
+                leading: const Icon(Icons.auto_awesome_rounded, color: AppColors.primary),
+                title: const Text('Assistente Financeiro'),
                 onTap: () {
                   Navigator.pop(ctx);
                   setState(() => _currentIndex = 6);
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.settings_rounded, color: AppColors.primary),
+                leading: const Icon(Icons.settings_outlined, color: AppColors.primary),
                 title: const Text('Configurações'),
                 onTap: () {
                   Navigator.pop(ctx);
