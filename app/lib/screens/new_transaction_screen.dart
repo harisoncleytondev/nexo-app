@@ -37,7 +37,7 @@ class _NewTransactionScreenState extends State<NewTransactionScreen> {
     );
     _notesCtrl = TextEditingController(text: item?.notes ?? '');
     _paymentMethod = item != null && _payments.contains(item.paymentMethod) ? item.paymentMethod : 'Pix';
-    _selectedDate = item?.date ?? DateTime(2026, 12, 5);
+    _selectedDate = item?.date ?? DateTime.now();
     _selectedCardId = nexoStore.creditCards.firstOrNull?.id;
 
     final validCats = _categoriesForType(_type);

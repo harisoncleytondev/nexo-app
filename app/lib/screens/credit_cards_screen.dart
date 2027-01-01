@@ -180,7 +180,7 @@ class _CreditCardsScreenState extends State<CreditCardsScreen> {
                         category: category,
                         totalAmountCents: cents,
                         installments: installments,
-                        purchaseDate: DateTime(2026, 12, 5),
+                        purchaseDate: DateTime.now(),
                       );
                       Navigator.pop(ctx);
                     },

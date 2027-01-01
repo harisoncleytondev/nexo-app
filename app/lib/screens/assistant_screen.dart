@@ -22,7 +22,15 @@ class _AssistantScreenState extends State<AssistantScreen> {
   final TextEditingController _editDescCtrl = TextEditingController();
   final TextEditingController _editAmountCtrl = TextEditingController();
   String _editCategory = 'Alimentação';
-  String _editDate = '2026-12-05';
+  String _todayIso() {
+    final now = DateTime.now();
+    final y = now.year.toString().padLeft(4, '0');
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  late String _editDate = _todayIso();
   String? _editTime;
   bool _hasPreview = false;
 
@@ -60,7 +68,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       _editDescCtrl.text = (data['description'] ?? text).toString();
       _editAmountCtrl.text = amountVal != null ? amountVal.toStringAsFixed(2).replaceAll('.', ',') : '';
       _editCategory = (data['suggested_category'] ?? 'Alimentação').toString();
-      _editDate = (data['date'] ?? '2026-12-05').toString();
+      _editDate = (data['date'] ?? _todayIso()).toString();
       _editTime = data['time']?.toString();
     });
   }
@@ -69,7 +77,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     if (!_hasPreview) return;
     final desc = _editDescCtrl.text.trim().isEmpty ? _editCategory : _editDescCtrl.text.trim();
     final cents = AppFormatters.parseToCents(_editAmountCtrl.text);
-    final parsedDate = DateTime.tryParse(_editDate) ?? DateTime(2026, 12, 5);
+    final parsedDate = DateTime.tryParse(_editDate) ?? DateTime.now();
 
     if ((_editIntent == 'despesa' || _editIntent == 'receita') && cents <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(

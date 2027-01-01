@@ -22,7 +22,7 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
     final amountCtrl = TextEditingController(
       text: existing != null ? (existing.amountCents / 100.0).toStringAsFixed(2).replaceAll('.', ',') : '',
     );
-    DateTime pickedDate = existing?.dueDate ?? DateTime(2026, 12, 10);
+    DateTime pickedDate = existing?.dueDate ?? DateTime.now();
     String category = existing?.category ?? 'Moradia';
     bool isRecurring = existing?.isRecurring ?? true;
     bool isPaid = existing?.status == BillStatus.paid;
@@ -304,68 +304,87 @@ class _RecurringBillsScreenState extends State<RecurringBillsScreen> {
                                           },
                                           child: Padding(
                                             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                                            child: Row(
+                                            child: Column(
                                               children: [
-                                                Container(
-                                                  width: 40,
-                                                  height: 40,
-                                                  decoration: const BoxDecoration(color: AppColors.surfaceSoft, shape: BoxShape.circle),
-                                                  child: Icon(
-                                                    bill.isRecurring ? Icons.repeat_rounded : Icons.receipt_outlined,
-                                                    color: AppColors.primary,
-                                                    size: 19,
-                                                  ),
+                                                Row(
+                                                  children: [
+                                                    Container(
+                                                      width: 40,
+                                                      height: 40,
+                                                      decoration: const BoxDecoration(color: AppColors.surfaceSoft, shape: BoxShape.circle),
+                                                      child: Icon(
+                                                        bill.isRecurring ? Icons.repeat_rounded : Icons.receipt_outlined,
+                                                        color: AppColors.primary,
+                                                        size: 19,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 14),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                        children: [
+                                                          Text(
+                                                            bill.title,
+                                                            maxLines: 2,
+                                                            overflow: TextOverflow.ellipsis,
+                                                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                                                          ),
+                                                          const SizedBox(height: 3),
+                                                          Text(
+                                                            subtitle,
+                                                            maxLines: 1,
+                                                            overflow: TextOverflow.ellipsis,
+                                                            style: TextStyle(fontSize: 12.5, color: color, fontWeight: FontWeight.w500),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 12),
+                                                    Text(
+                                                      AppFormatters.currencyFromCents(bill.amountCents),
+                                                      style: const TextStyle(
+                                                        fontWeight: FontWeight.w700,
+                                                        fontSize: 15,
+                                                        fontFeatures: [FontFeature.tabularFigures()],
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
-                                                const SizedBox(width: 16),
-                                                Expanded(
-                                                  child: Column(
-                                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                                    children: [
-                                                      Text(bill.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                                                      const SizedBox(height: 3),
-                                                      Text(
-                                                        subtitle,
-                                                        style: TextStyle(fontSize: 12.5, color: color, fontWeight: FontWeight.w500),
+                                                const SizedBox(height: 8),
+                                                Row(
+                                                  mainAxisAlignment: MainAxisAlignment.end,
+                                                  children: [
+                                                    if (bill.status != BillStatus.paid)
+                                                      TextButton(
+                                                        onPressed: () {
+                                                          nexoStore.payObligation(bill.id);
+                                                          ScaffoldMessenger.of(context).showSnackBar(
+                                                            SnackBar(content: Text('Conta "${bill.title}" paga!')),
+                                                          );
+                                                        },
+                                                        child: const Text('Pagar'),
+                                                      )
+                                                    else
+                                                      TextButton(
+                                                        onPressed: () {
+                                                          nexoStore.unpayObligation(bill.id);
+                                                          ScaffoldMessenger.of(context).showSnackBar(
+                                                            SnackBar(content: Text('Pagamento de "${bill.title}" estornado!')),
+                                                          );
+                                                        },
+                                                        child: const Text('Desfazer'),
+                                                      ),
+                                                    if (bill.isRecurring) ...[
+                                                      const SizedBox(width: 6),
+                                                      Switch(
+                                                        value: bill.isActive,
+                                                        activeThumbColor: Colors.white,
+                                                        activeTrackColor: AppColors.primary,
+                                                        onChanged: (v) => nexoStore.toggleBillActive(bill.id, v),
                                                       ),
                                                     ],
-                                                  ),
+                                                  ],
                                                 ),
-                                                Text(
-                                                  AppFormatters.currencyFromCents(bill.amountCents),
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w700,
-                                                    fontSize: 15,
-                                                    fontFeatures: [FontFeature.tabularFigures()],
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 10),
-                                                if (bill.status != BillStatus.paid)
-                                                  TextButton(
-                                                    onPressed: () {
-                                                      nexoStore.payObligation(bill.id);
-                                                      ScaffoldMessenger.of(context).showSnackBar(
-                                                        SnackBar(content: Text('Conta "${bill.title}" paga!')),
-                                                      );
-                                                    },
-                                                    child: const Text('Pagar'),
-                                                  )
-                                                else
-                                                  TextButton(
-                                                    onPressed: () {
-                                                      nexoStore.unpayObligation(bill.id);
-                                                      ScaffoldMessenger.of(context).showSnackBar(
-                                                        SnackBar(content: Text('Pagamento de "${bill.title}" estornado!')),
-                                                      );
-                                                    },
-                                                    child: const Text('Desfazer'),
-                                                  ),
-                                                if (bill.isRecurring)
-                                                  Switch(
-                                                    value: bill.isActive,
-                                                    activeThumbColor: Colors.white,
-                                                    activeTrackColor: AppColors.primary,
-                                                    onChanged: (v) => nexoStore.toggleBillActive(bill.id, v),
-                                                  ),
                                               ],
                                             ),
                                           ),

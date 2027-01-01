@@ -367,9 +367,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               )
             else
-              Row(
-                children: [
-                  SizedBox(
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final chart = SizedBox(
                     width: 136,
                     height: 136,
                     child: PieChart(
@@ -401,48 +401,72 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         }).toList(),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 28),
-                  Expanded(
-                    child: Column(
-                      children: entries.asMap().entries.map((entry) {
-                        final idx = entry.key;
-                        final cat = entry.value.key;
-                        final val = entry.value.value;
-                        final pct = totalCatExp > 0 ? ((val / totalCatExp) * 100).round() : 0;
-                        final color = AppColors.chartPalette[idx % AppColors.chartPalette.length];
+                  );
 
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 7),
-                          child: Row(
-                            children: [
-                              Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-                              const SizedBox(width: 10),
-                              Expanded(child: Text(cat, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500))),
-                              Text(
-                                '$pct%',
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  color: AppColors.textSecondary,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
+                  final legend = Column(
+                    children: entries.asMap().entries.map((entry) {
+                      final idx = entry.key;
+                      final cat = entry.value.key;
+                      final val = entry.value.value;
+                      final pct = totalCatExp > 0 ? ((val / totalCatExp) * 100).round() : 0;
+                      final color = AppColors.chartPalette[idx % AppColors.chartPalette.length];
+
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        child: Row(
+                          children: [
+                            Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                cat,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
                               ),
-                              const SizedBox(width: 12),
-                              Text(
-                                _mask(AppFormatters.currency(val)),
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '$pct%',
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                color: AppColors.textSecondary,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ],
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              _mask(AppFormatters.currency(val)),
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  );
+
+                  if (constraints.maxWidth < 420) {
+                    return Column(
+                      children: [
+                        Center(child: chart),
+                        const SizedBox(height: 20),
+                        legend,
+                      ],
+                    );
+                  }
+
+                  return Row(
+                    children: [
+                      chart,
+                      const SizedBox(width: 28),
+                      Expanded(child: legend),
+                    ],
+                  );
+                },
               ),
           ],
         ),
